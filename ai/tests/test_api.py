@@ -15,8 +15,12 @@ MENUS = [
     {"id": "M01", "name": "Taichan Original", "category": "sate"},
     {"id": "M02", "name": "Taichan Kulit", "category": "sate"},
     {"id": "M04", "name": "Taichan Crispy", "category": "sate"},
+    {"id": "M05", "name": "Taichan Telur Gulung", "category": "sate"},
+    {"id": "M06", "name": "Air Mineral", "category": "minuman"},
     {"id": "M07", "name": "Teh Manis/Tawar", "category": "minuman"},
+    {"id": "M08", "name": "Cappucino", "category": "minuman"},
     {"id": "M10", "name": "Nasi", "category": "pelengkap"},
+    {"id": "M11", "name": "Lontong", "category": "pelengkap"},
     {"id": "M13", "name": "Extra Mozzarella", "category": "add_on"},
 ]
 
@@ -169,3 +173,44 @@ def test_rule_order_extractor_handles_unmatched_text():
         data = res.json()
         assert data["order"] is None
         assert len(data["unmatched"]) == 1
+
+
+def test_rule_order_extractor_regression_t41():
+    reg = load_models()
+    with client(reg) as c:
+        res1 = c.post(
+            "/v1/extract-order",
+            json={"text": "telor gulung dua tambah keju ya kak", "menus": MENUS},
+        )
+        by_id1 = {i["menuId"]: i for i in res1.json()["order"]["items"]}
+        assert by_id1["M05"]["quantity"] == 2
+        assert by_id1["M13"]["quantity"] == 1
+
+        res2 = c.post(
+            "/v1/extract-order",
+            json={
+                "text": "min pesen original 2 tdk pedas, lontong 2, aqua 1 bks",
+                "menus": MENUS,
+            },
+        )
+        by_id2 = {i["menuId"]: i for i in res2.json()["order"]["items"]}
+        assert by_id2["M01"]["quantity"] == 2
+        assert by_id2["M01"]["spiceLevel"] == "tidak_pedas"
+        assert by_id2["M11"]["quantity"] == 2
+        assert by_id2["M06"]["quantity"] == 1
+
+        res3 = c.post(
+            "/v1/extract-order",
+            json={"text": "capucino 1 crispy 1 pedes bgt", "menus": MENUS},
+        )
+        by_id3 = {i["menuId"]: i for i in res3.json()["order"]["items"]}
+        assert by_id3["M08"]["quantity"] == 1
+        assert by_id3["M04"]["spiceLevel"] == "extra_pedas"
+
+        res4 = c.post(
+            "/v1/extract-order",
+            json={"text": "taichan kulit 1 sama bakso urat 1", "menus": MENUS},
+        )
+        body4 = res4.json()
+        assert body4["order"]["items"][0]["menuId"] == "M02"
+        assert "bakso urat" in body4["unmatched"]

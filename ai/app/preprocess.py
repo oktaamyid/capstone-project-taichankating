@@ -33,6 +33,8 @@ SLANG_MAP: dict[str, str] = {
     "dtg": "datang",
     "malem": "malam",
     "jam brp": "jam berapa",
+    "bgt": "banget",
+    "telor": "telur",
 }
 
 _RE_REPEAT = re.compile(r"(.)\1{2,}")

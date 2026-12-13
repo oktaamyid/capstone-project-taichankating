@@ -37,8 +37,13 @@ EXTRA_ALIASES: dict[str, list[str]] = {
     "extra mozarella": ["extra mozarella", "extra mozzarella", "mozzarella", "mozarella", "keju"],
     "air mineral": ["air mineral", "mineral", "aqua"],
     "jeruk": ["es jeruk", "jeruk hangat", "jeruk"],
-    "cappucino": ["cappucino", "cappuccino", "kapucino"],
-    "taichan telur gulung": ["taichan telur gulung", "telur gulung"],
+    "cappucino": ["cappucino", "capucino", "cappuccino", "kapucino"],
+    "taichan telur gulung": [
+        "taichan telur gulung",
+        "taichan telor gulung",
+        "telur gulung",
+        "telor gulung",
+    ],
     "taichan original": ["taichan original", "sate original", "original"],
     "taichan crispy": ["taichan crispy", "sate crispy", "crispy"],
     "taichan kulit": ["taichan kulit", "sate kulit", "kulit"],
@@ -50,9 +55,77 @@ _QTY_BEFORE = re.compile(
     r"(?:\s+(?:porsi|bungkus|buah|cup|gelas))?\s+$"
 )
 _QTY_AFTER = re.compile(
-    r"^\s*(?:\s*)?(\d{1,2}|satu|dua|tiga|empat|lima|enam|tujuh|delapan|sembilan|sepuluh)"
+    r"^\s*(\d{1,2}|satu|dua|tiga|empat|lima|enam|tujuh|delapan|sembilan|sepuluh)"
     r"(?:\s+(?:porsi|bungkus|buah|cup|gelas))?"
 )
+
+_FILLER_TOKENS = {
+    "kak",
+    "min",
+    "bang",
+    "mas",
+    "mba",
+    "mbak",
+    "mau",
+    "pesan",
+    "order",
+    "beli",
+    "tambah",
+    "pakai",
+    "sama",
+    "dan",
+    "atau",
+    "buat",
+    "untuk",
+    "yang",
+    "ya",
+    "dong",
+    "deh",
+    "aja",
+    "tolong",
+    "saya",
+    "aku",
+    "di",
+    "tempat",
+    "makan",
+    "sini",
+    "bungkus",
+    "bungkusin",
+    "takeaway",
+    "take",
+    "away",
+    "dibawa",
+    "bawa",
+    "pulang",
+    "gojek",
+    "gofood",
+    "grab",
+    "grabfood",
+    "shopee",
+    "ojol",
+    "pickup",
+    "pick",
+    "up",
+    "diambil",
+    "pedas",
+    "extra",
+    "ekstra",
+    "super",
+    "sangat",
+    "banget",
+    "tidak",
+    "tanpa",
+    "cabe",
+    "sedang",
+    "normal",
+    "sambal",
+    "dipisah",
+    "pisah",
+    "porsi",
+    "buah",
+    "cup",
+    "gelas",
+}
 
 
 def _parse_qty(token: str) -> int:
@@ -78,7 +151,14 @@ def detect_order_type(norm_text: str) -> OrderType:
 
 def detect_spice_level(norm_text: str) -> SpiceLevel | None:
     if any(
-        kw in norm_text for kw in ("extra pedas", "ekstra pedas", "super pedas", "sangat pedas")
+        kw in norm_text
+        for kw in (
+            "extra pedas",
+            "ekstra pedas",
+            "super pedas",
+            "sangat pedas",
+            "pedas banget",
+        )
     ):
         return "extra_pedas"
     if any(
@@ -114,6 +194,27 @@ def _build_alias_index(menus: list[MenuRef]) -> list[tuple[str, MenuRef]]:
     return pairs
 
 
+def _overlaps(span: tuple[int, int], occupied: list[tuple[int, int]]) -> bool:
+    start, end = span
+    return any(not (end <= s or start >= e) for s, e in occupied)
+
+
+def _extract_unmatched(norm: str, occupied: list[tuple[int, int]]) -> list[str]:
+    chars = list(norm)
+    for start, end in occupied:
+        for i in range(start, min(end, len(chars))):
+            chars[i] = " "
+    leftover = "".join(chars)
+    tokens = [
+        tok
+        for tok in leftover.split()
+        if tok not in _FILLER_TOKENS and not tok.isdigit() and tok not in NUMBER_WORDS
+    ]
+    if not tokens:
+        return []
+    return [" ".join(tokens)]
+
+
 class RuleOrderExtractor:
     """Ekstraktor pesanan deterministik berbasis katalog `MenuRef`."""
 
@@ -124,51 +225,71 @@ class RuleOrderExtractor:
         sambal_dipisah = detect_sambal_dipisah(norm)
 
         aliases = _build_alias_index(menus)
-        occupied: list[tuple[int, int]] = []
-        matched_items: dict[str, OrderItemDraft] = {}
+        menu_occupied: list[tuple[int, int]] = []
+        raw_matches: list[tuple[int, int, MenuRef]] = []
 
         for alias, menu in aliases:
             pattern = re.compile(rf"\b{re.escape(alias)}\b")
             for match in pattern.finditer(norm):
-                start, end = match.span()
-                if any(not (end <= s or start >= e) for s, e in occupied):
+                span = match.span()
+                if _overlaps(span, menu_occupied):
                     continue
-                occupied.append((start, end))
+                menu_occupied.append(span)
+                raw_matches.append((span[0], span[1], menu))
 
-                before = norm[:start]
-                after = norm[end:]
-                qty = 1
-                if m_before := _QTY_BEFORE.search(before):
+        raw_matches.sort(key=lambda m: m[0])
+        used_spans: list[tuple[int, int]] = list(menu_occupied)
+        matched_items: dict[str, OrderItemDraft] = {}
+
+        for idx, (start, end, menu) in enumerate(raw_matches):
+            prev_end = raw_matches[idx - 1][1] if idx > 0 else 0
+            next_start = raw_matches[idx + 1][0] if idx + 1 < len(raw_matches) else len(norm)
+
+            before = norm[prev_end:start]
+            after = norm[end:next_start]
+
+            qty = 1
+            if m_before := _QTY_BEFORE.search(before):
+                qty_span = (prev_end + m_before.start(1), prev_end + m_before.end(1))
+                if not _overlaps(qty_span, used_spans):
                     qty = _parse_qty(m_before.group(1))
-                elif m_after := _QTY_AFTER.search(after):
-                    qty = _parse_qty(m_after.group(1))
+                    used_spans.append(qty_span)
+            if qty == 1:
+                if m_after := _QTY_AFTER.search(after):
+                    qty_span = (end + m_after.start(1), end + m_after.end(1))
+                    if not _overlaps(qty_span, used_spans):
+                        qty = _parse_qty(m_after.group(1))
+                        used_spans.append(qty_span)
 
-                if menu.id in matched_items:
-                    existing = matched_items[menu.id]
-                    existing.quantity = min(100, existing.quantity + qty)
-                    continue
+            if menu.id in matched_items:
+                existing = matched_items[menu.id]
+                existing.quantity = min(100, existing.quantity + qty)
+                continue
 
-                spice: SpiceLevel | None = None
-                dipisah: bool | None = None
-                if menu.category == "sate":
-                    local_window = norm[max(0, start - 20) : min(len(norm), end + 35)]
-                    spice = detect_spice_level(local_window) or global_spice or "sedang"
-                    dipisah = sambal_dipisah
+            spice: SpiceLevel | None = None
+            dipisah: bool | None = None
+            if menu.category == "sate":
+                local_window = norm[max(prev_end, start - 20) : min(next_start, end + 35)]
+                spice = detect_spice_level(local_window) or global_spice or "sedang"
+                dipisah = sambal_dipisah
 
-                matched_items[menu.id] = OrderItemDraft(
-                    menu_id=menu.id,
-                    quantity=qty,
-                    spice_level=spice,
-                    sambal_dipisah=dipisah,
-                )
+            matched_items[menu.id] = OrderItemDraft(
+                menu_id=menu.id,
+                quantity=qty,
+                spice_level=spice,
+                sambal_dipisah=dipisah,
+            )
 
         items = list(matched_items.values())
+        unmatched = _extract_unmatched(norm, used_spans)
         if not items:
             return ExtractResult(order=None, unmatched=[norm] if norm else [], confidence=0.1)
 
         confidence = min(0.95, 0.72 + 0.06 * len(items))
+        if unmatched:
+            confidence = max(0.5, confidence - 0.1)
         return ExtractResult(
             order=OrderDraft(type=order_type, items=items),
-            unmatched=[],
+            unmatched=unmatched,
             confidence=round(confidence, 2),
         )
