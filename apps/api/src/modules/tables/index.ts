@@ -32,7 +32,7 @@ export const tablesModule = ({ db, auth, config }: AppContext) => {
     seats: row.seats,
     active: row.deactivatedAt === null,
     qrToken: owner ? row.qrToken : null,
-    qrUrl: owner ? `${config.publicWebUrl}/meja/${row.qrToken}` : null,
+    qrUrl: owner ? `${config.publicWebUrl}/qr/${row.qrToken}` : null,
     updatedAt: row.updatedAt.toISOString(),
   })
   const isOwner = (p: { kind: string; user?: { role: string } }) =>

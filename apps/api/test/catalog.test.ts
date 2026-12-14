@@ -64,7 +64,7 @@ describe('tables & QR tokens', () => {
     expect(asKasir.body.data[0].qrToken).toBeNull()
     const asOwner = await t.req('GET', '/v1/tables', { token: owner })
     const m01 = asOwner.body.data.find((x: any) => x.code === 'M01')
-    expect(m01.qrUrl).toBe(`https://taichan.test/meja/${TABLE_M01_TOKEN}`)
+    expect(m01.qrUrl).toBe(`https://taichan.test/qr/${TABLE_M01_TOKEN}`)
     const rotated = await t.req('POST', `/v1/tables/${m01.id}/rotate-qr`, { token: owner })
     expect(rotated.body.qrToken).not.toBe(TABLE_M01_TOKEN)
     expect((await t.req('GET', `/v1/qr/${TABLE_M01_TOKEN}`)).status).toBe(404)
