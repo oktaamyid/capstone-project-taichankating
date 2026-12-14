@@ -250,6 +250,17 @@ Semua bisa di free tier. Urutan: database → API → webhook Ngonlenin → anal
 
 3. **Webhook Ngonlenin**: dashboard Ngonlenin → Webhooks → Endpoints → `https://<api>/v1/webhooks/ngonlenin`, event `payment.paid` & `payment.expired`.
 4. **Analytics** (`ds/api/Dockerfile`) dan **AI** (`ai/Dockerfile`): Render / Hugging Face Spaces.
+5. **Web** (Cloudflare Pages, terhubung ke repo GitHub). Setiap push ke `main` di-build ulang otomatis; branch lain dapat URL preview. Setelan project:
+
+   | Setelan                | Isi                                                                                  |
+   | ---------------------- | ------------------------------------------------------------------------------------ |
+   | Production branch      | `main`                                                                               |
+   | Root directory         | `apps/web`                                                                           |
+   | Build command          | `bun install --frozen-lockfile && bun run build`                                     |
+   | Build output directory | `dist/client`                                                                        |
+   | Environment variables  | `PUBLIC_API_URL`, `PUBLIC_ANALYTICS_URL`, `PUBLIC_SITE_URL`, `BUN_VERSION` (`1.4.4`) |
+
+   Custom domain web harus sama dengan `PUBLIC_WEB_URL`/`CORS_ORIGINS` di API dan analytics. Workflow `.github/workflows/web.yml` hanya mengecek (typecheck + test + build), tidak men-deploy.
 
 ## Kontribusi
 
