@@ -126,7 +126,7 @@ Nominal selalu = total pesanan. `POST …/payments { method: "gateway" }` yang d
 
 ## QR meja (pesan mandiri, tanpa login)
 
-1. Pembeli scan QR → web membuka `/meja/<qrToken>` → `GET /v1/qr/{qrToken}` (meja + menu).
+1. Pembeli scan QR → web membuka `/qr/<qrToken>` → `GET /v1/qr/{qrToken}` (meja + menu).
 2. Web membuat `x-guest-token` (UUID, simpan di `localStorage`) dan `Idempotency-Key` baru per tombol "Pesan".
 3. `POST /v1/qr/{qrToken}/orders` → pesanan `awaiting_payment` + `payment.qrContent` (render jadi QRIS) / `paymentUrl`.
 4. Setelah lunas, pesanan otomatis dapat nomor antrean (urutan = urutan bayar). Pantau lewat `GET /v1/queue/orders/{id}` atau `GET /v1/qr/orders` (header `x-guest-token`).
