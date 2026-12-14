@@ -1,5 +1,15 @@
 import { describe, expect, test } from 'bun:test'
-import { qrTokenFromPath } from './links'
+import { normalizePath, qrTokenFromPath } from './links'
+
+describe('normalizePath', () => {
+  test('menghilangkan trailing slash untuk rute normal dan mempertahankan root', () => {
+    expect(normalizePath('/kasir')).toBe('/kasir')
+    expect(normalizePath('/kasir/')).toBe('/kasir')
+    expect(normalizePath('/login///')).toBe('/login')
+    expect(normalizePath('/')).toBe('/')
+    expect(normalizePath('')).toBe('/')
+  })
+})
 
 describe('qrTokenFromPath', () => {
   test('mengambil token dari /qr/<token>', () => {

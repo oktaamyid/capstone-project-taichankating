@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { RefreshCw } from 'lucide-react'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { api, unwrap } from '@/lib/api/client'
 import type { OrderStatus } from '@/lib/api/types'
 import { STATUS_LABEL, todayWib } from '@/lib/format'
@@ -25,7 +25,7 @@ export function DapurApp() {
   const [filter, setFilter] = useState<'all' | OrderStatus>('all')
 
   const orders = useQuery({
-    queryKey: ['orders', date, filter],
+    queryKey: ['orders', date],
     queryFn: () =>
       unwrap(
         api.GET('/v1/orders', {
@@ -33,7 +33,6 @@ export function DapurApp() {
             query: {
               date,
               limit: 100,
-              ...(filter === 'all' ? {} : { status: filter }),
             },
           },
         }),
@@ -41,8 +40,29 @@ export function DapurApp() {
     refetchInterval: 20_000,
   })
 
-  const rows = (orders.data?.data ?? []).filter((order) =>
-    filter === 'all' ? !['completed', 'cancelled'].includes(order.status) : true,
+  const allOrders = orders.data?.data ?? []
+
+  const counts = useMemo(() => {
+    const map: Record<'all' | OrderStatus, number> = {
+      all: 0,
+      awaiting_payment: 0,
+      queued: 0,
+      processing: 0,
+      ready: 0,
+      completed: 0,
+      cancelled: 0,
+    }
+    for (const order of allOrders) {
+      map[order.status] += 1
+      if (!['completed', 'cancelled'].includes(order.status)) {
+        map.all += 1
+      }
+    }
+    return map
+  }, [allOrders])
+
+  const rows = allOrders.filter((order) =>
+    filter === 'all' ? !['completed', 'cancelled'].includes(order.status) : order.status === filter,
   )
 
   return (
@@ -69,6 +89,11 @@ export function DapurApp() {
           {FILTERS.map((item) => (
             <TabsTrigger key={item.value} value={item.value}>
               {item.label}
+              {counts[item.value] > 0 ? (
+                <span className="tabular ml-1.5 rounded-full bg-muted px-1.5 py-0.5 text-[11px] font-semibold text-foreground">
+                  {counts[item.value]}
+                </span>
+              ) : null}
             </TabsTrigger>
           ))}
         </TabsList>

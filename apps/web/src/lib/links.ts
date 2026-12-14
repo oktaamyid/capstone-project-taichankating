@@ -19,3 +19,9 @@ export function qrTokenFromPath(pathname: string): string {
     return ''
   }
 }
+
+/** Hilangkan garis miring penutup agar `/kasir/` dan `/kasir` cocok di dev maupun Cloudflare Pages. */
+export function normalizePath(pathname: string): string {
+  const trimmed = pathname.replace(/\/+$/, '')
+  return trimmed || '/'
+}

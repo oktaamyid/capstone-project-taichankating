@@ -152,7 +152,7 @@ export function QrApp({ token }: { token: string }) {
           </a>
         </div>
 
-        <Tabs value={category} onValueChange={setCategory}>
+        <Tabs value={category} onValueChange={setCategory} className="sticky top-0 z-20 -mx-4 bg-background/95 px-4 py-2 backdrop-blur">
           <TabsList className="no-scrollbar w-full justify-start overflow-x-auto">
             <TabsTrigger value="all">Semua</TabsTrigger>
             {menu.data.categories.map((group) => (
@@ -167,7 +167,10 @@ export function QrApp({ token }: { token: string }) {
           {menus.map((item) => {
             const inCart = lines.find((line) => line.menuId === item.id)
             return (
-              <Card key={item.id} className="py-3">
+              <Card
+                key={item.id}
+                className={cn('py-3 transition-colors', inCart && 'border-primary/50 bg-secondary/30')}
+              >
                 <CardContent className="flex items-center justify-between gap-2 px-3">
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold">{item.name}</p>
