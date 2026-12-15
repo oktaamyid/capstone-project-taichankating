@@ -428,7 +428,7 @@ export function DasborApp() {
         ) : null}
       </div>
 
-      <div className="grid gap-3 lg:grid-cols-2">
+      <div className="grid gap-3 lg:grid-cols-2 lg:items-start">
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm">
@@ -510,10 +510,11 @@ export function DasborApp() {
         </Card>
       </div>
 
-      <div className="grid gap-3 lg:grid-cols-2">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm">Menu teratas</CardTitle>
+      <div className="grid gap-3 lg:grid-cols-2 lg:items-start">
+        <div className="min-w-0 space-y-3">
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm">Menu teratas</CardTitle>
           </CardHeader>
           <CardContent className="px-0">
             <Table>
@@ -564,61 +565,6 @@ export function DasborApp() {
 
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm">Pasangan menu (ide paket)</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2 text-sm">
-            {pairItems.length === 0 ? (
-              <p className="py-6 text-center text-muted-foreground">Belum ada pasangan menonjol.</p>
-            ) : (
-              pairItems.slice(0, 6).map((pair) => (
-                <div
-                  key={`${pair.menuA.menuId}-${pair.menuB.menuId}`}
-                  className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2"
-                >
-                  <span className="text-xs font-medium">
-                    {pair.menuA.menuName} + {pair.menuB.menuName}
-                  </span>
-                  <Badge variant="outline" className="tabular shrink-0">
-                    {formatInt(pair.transactions)}× · lift {pair.lift.toFixed(2)}
-                  </Badge>
-                </div>
-              ))
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
-      <div className="grid gap-3 lg:grid-cols-2">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm">Operasional</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2 text-sm">
-            <div className="flex justify-between">
-              <span>Siap tepat waktu (≤ {num(leadTime.data?.targetMinutes)} mnt)</span>
-              <span className="tabular font-semibold">{percent(leadTime.data?.withinTargetRate)}</span>
-            </div>
-            {(leadTime.data?.stages ?? []).map((stage) => (
-              <div key={stage.key} className="flex justify-between text-xs text-muted-foreground">
-                <span>{stage.label}</span>
-                <span className="tabular">
-                  rata {num(stage.avgMinutes)} mnt · p90 {num(stage.p90Minutes)} mnt
-                </span>
-              </div>
-            ))}
-            <div className="flex justify-between border-t pt-2">
-              <span>Pesanan batal</span>
-              <span className="tabular">
-                {formatInt(cancellations.data?.cancelled)}/{formatInt(cancellations.data?.orders)} (
-                {percent(cancellations.data?.cancelRate)}) · rugi{' '}
-                {rupiah(cancellations.data?.lostRevenue)}
-              </span>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-2">
             <CardTitle className="text-sm">Pembayaran</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3 text-sm">
@@ -659,6 +605,95 @@ export function DasborApp() {
             ) : null}
           </CardContent>
         </Card>
+        </div>
+
+        <div className="min-w-0 space-y-3">
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm">Pasangan menu (ide paket)</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2 text-sm">
+            {pairItems.length === 0 ? (
+              <p className="py-6 text-center text-muted-foreground">Belum ada pasangan menonjol.</p>
+            ) : (
+              pairItems.slice(0, 6).map((pair) => (
+                <div
+                  key={`${pair.menuA.menuId}-${pair.menuB.menuId}`}
+                  className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2"
+                >
+                  <span className="text-xs font-medium">
+                    {pair.menuA.menuName} + {pair.menuB.menuName}
+                  </span>
+                  <Badge variant="outline" className="tabular shrink-0">
+                    {formatInt(pair.transactions)}× · lift {pair.lift.toFixed(2)}
+                  </Badge>
+                </div>
+              ))
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm">Operasional</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3 text-sm">
+            <div className="space-y-2 rounded-xl bg-muted/50 px-3.5 py-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-muted-foreground">
+                  Siap tepat waktu (≤ {num(leadTime.data?.targetMinutes)} mnt)
+                </span>
+                <span className="tabular font-display text-lg font-bold">
+                  {percent(leadTime.data?.withinTargetRate)}
+                </span>
+              </div>
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                <div
+                  className={cn(
+                    'h-full rounded-full transition-all',
+                    (leadTime.data?.withinTargetRate ?? 0) >= 70 ? 'bg-emerald-500' : 'bg-primary',
+                  )}
+                  style={{
+                    width: `${Math.min(100, Math.max(0, Number(leadTime.data?.withinTargetRate) || 0))}%`,
+                  }}
+                />
+              </div>
+            </div>
+
+            <div className="divide-y rounded-xl border">
+              {(leadTime.data?.stages ?? []).map((stage) => (
+                <div
+                  key={stage.key}
+                  className="flex flex-col gap-1.5 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <span className="text-xs font-medium text-foreground">{stage.label}</span>
+                  <div className="tabular flex flex-wrap items-center gap-1.5 text-xs">
+                    <span className="rounded-md bg-muted px-2 py-0.5 font-semibold text-foreground whitespace-nowrap">
+                      Rata {num(stage.avgMinutes)} mnt
+                    </span>
+                    <span className="rounded-md bg-muted/60 px-2 py-0.5 text-muted-foreground whitespace-nowrap">
+                      P90 {num(stage.p90Minutes)} mnt
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex flex-col gap-1 rounded-xl border border-primary/20 bg-secondary/40 px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-wrap items-baseline gap-x-2">
+                <span className="text-xs font-semibold text-foreground">Pesanan batal</span>
+                <span className="tabular text-xs text-muted-foreground">
+                  {formatInt(cancellations.data?.cancelled)} dari {formatInt(cancellations.data?.orders)} (
+                  {percent(cancellations.data?.cancelRate)})
+                </span>
+              </div>
+              <span className="tabular text-xs font-semibold text-primary whitespace-nowrap">
+                Rugi {rupiah(cancellations.data?.lostRevenue)}
+              </span>
+            </div>
+          </CardContent>
+        </Card>
+        </div>
       </div>
 
       <Card className="gap-0 py-3.5">
