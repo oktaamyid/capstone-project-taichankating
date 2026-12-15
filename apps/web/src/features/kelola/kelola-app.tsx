@@ -26,18 +26,23 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { ErrorBox, Loading } from '@/components/app/states'
+import { MenusPanel } from './menus-panel'
 
 export function KelolaApp() {
   return (
     <Tabs defaultValue="users" className="space-y-3">
-      <TabsList>
+      <TabsList className="no-scrollbar w-full justify-start overflow-x-auto sm:w-auto">
         <TabsTrigger value="users">Pengguna</TabsTrigger>
+        <TabsTrigger value="menus">Menu &amp; Kategori</TabsTrigger>
         <TabsTrigger value="condiments">Pelengkap</TabsTrigger>
         <TabsTrigger value="payments">Masalah bayar</TabsTrigger>
         <TabsTrigger value="password">Password saya</TabsTrigger>
       </TabsList>
       <TabsContent value="users">
         <UsersPanel />
+      </TabsContent>
+      <TabsContent value="menus">
+        <MenusPanel />
       </TabsContent>
       <TabsContent value="condiments">
         <CondimentsPanel />

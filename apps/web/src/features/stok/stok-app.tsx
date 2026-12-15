@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { api, unwrap, ApiError } from '@/lib/api/client'
 import { addDays, num, todayWib } from '@/lib/format'
+import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -73,6 +74,13 @@ export function StokApp() {
 
   return (
     <div className="space-y-4">
+      <div>
+        <h1 className="font-display text-lg font-bold">Stok harian</h1>
+        <p className="text-xs text-muted-foreground">
+          Atur batas porsi harian per menu. Kosongkan jika dijual tanpa batas.
+        </p>
+      </div>
+
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="outline" size="icon-sm" onClick={() => setDate(addDays(date, -1))}>
           <ChevronLeft />
@@ -121,56 +129,68 @@ export function StokApp() {
                 <TableRow>
                   <TableHead>Menu</TableHead>
                   <TableHead>Kategori</TableHead>
-                  <TableHead className="text-right">Stok awal</TableHead>
-                  <TableHead className="text-right">Sisa</TableHead>
-                  <TableHead>Status</TableHead>
+                  <TableHead className="w-44 text-center">Stok awal</TableHead>
+                  <TableHead className="w-24 text-center">Sisa</TableHead>
+                  <TableHead className="w-36 pl-4">Status</TableHead>
                   <TableHead className="w-10" />
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {rows.map((row) => (
-                  <TableRow key={row.menuId}>
-                    <TableCell className="font-medium">{row.menuName}</TableCell>
-                    <TableCell className="text-muted-foreground">{row.category}</TableCell>
-                    <TableCell className="text-right">
-                      <Input
-                        type="number"
-                        min={0}
-                        className="tabular ml-auto h-8 w-24 text-right"
-                        placeholder={row.limited ? String(row.initialStock ?? 0) : 'tanpa batas'}
-                        value={draft[row.menuId] ?? ''}
-                        onChange={(e) =>
-                          setDraft((current) => ({ ...current, [row.menuId]: e.target.value }))
-                        }
-                      />
-                    </TableCell>
-                    <TableCell className="tabular text-right">
-                      {row.limited ? num(row.remainingStock) : '∞'}
-                    </TableCell>
-                    <TableCell>
-                      {row.soldOut ? (
-                        <Badge variant="dibatalkan">Habis</Badge>
-                      ) : row.limited ? (
-                        <Badge variant="antre">Terbatas</Badge>
-                      ) : (
-                        <Badge variant="muted">Tanpa batas</Badge>
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      {row.limited ? (
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label="Hapus batas stok"
-                          disabled={removeLimit.isPending}
-                          onClick={() => removeLimit.mutate(row.menuId)}
-                        >
-                          <Trash2 />
-                        </Button>
-                      ) : null}
-                    </TableCell>
-                  </TableRow>
-                ))}
+                {rows.map((row) => {
+                  const draftValue = draft[row.menuId] ?? ''
+                  const isDirty =
+                    draftValue !== '' && Number(draftValue) !== Number(row.initialStock ?? 0)
+                  return (
+                    <TableRow key={row.menuId}>
+                      <TableCell className="font-medium">{row.menuName}</TableCell>
+                      <TableCell className="text-muted-foreground">{row.category}</TableCell>
+                      <TableCell className="w-44 text-center">
+                        <Input
+                          type="number"
+                          min={0}
+                          className={cn(
+                            'tabular mx-auto h-9 w-36 rounded-lg text-center',
+                            isDirty && 'border-primary/60 bg-secondary/30',
+                          )}
+                          placeholder={row.limited ? String(row.initialStock ?? 0) : 'Tanpa batas'}
+                          value={draftValue}
+                          onChange={(e) =>
+                            setDraft((current) => ({ ...current, [row.menuId]: e.target.value }))
+                          }
+                        />
+                      </TableCell>
+                      <TableCell className="tabular w-24 text-center">
+                        {row.limited ? (
+                          <span className="font-semibold">{num(row.remainingStock)}</span>
+                        ) : (
+                          <span className="text-muted-foreground">∞</span>
+                        )}
+                      </TableCell>
+                      <TableCell className="w-36 pl-4">
+                        {row.soldOut ? (
+                          <Badge variant="dibatalkan">Habis</Badge>
+                        ) : row.limited ? (
+                          <Badge variant="antre">Terbatas</Badge>
+                        ) : (
+                          <Badge variant="muted">Tanpa batas</Badge>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        {row.limited ? (
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label="Hapus batas stok"
+                            disabled={removeLimit.isPending}
+                            onClick={() => removeLimit.mutate(row.menuId)}
+                          >
+                            <Trash2 />
+                          </Button>
+                        ) : null}
+                      </TableCell>
+                    </TableRow>
+                  )
+                })}
                 {rows.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={6} className="py-8 text-center text-muted-foreground">

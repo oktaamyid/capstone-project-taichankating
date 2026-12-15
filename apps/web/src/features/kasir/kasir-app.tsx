@@ -113,9 +113,9 @@ export function KasirApp() {
 
   return (
     <div className={cn('grid gap-4 lg:grid-cols-[1fr_24rem]', lines.length > 0 && 'pb-24 lg:pb-0')}>
-      <section className="space-y-3">
+      <section className="min-w-0 space-y-3">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative min-w-48 flex-1">
+          <div className="relative min-w-0 flex-1">
             <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               placeholder="Cari menu…"
@@ -278,6 +278,7 @@ export function KasirApp() {
                     key={option.value}
                     type="button"
                     size="sm"
+                    className="min-w-0 px-2 text-xs leading-tight whitespace-normal"
                     variant={type === option.value ? 'default' : 'outline'}
                     onClick={() => setType(option.value)}
                   >
@@ -293,6 +294,7 @@ export function KasirApp() {
                 <Button
                   type="button"
                   size="sm"
+                  className="min-w-0 px-2 text-xs"
                   variant={method === 'cash' ? 'default' : 'outline'}
                   onClick={() => setMethod('cash')}
                 >
@@ -301,6 +303,7 @@ export function KasirApp() {
                 <Button
                   type="button"
                   size="sm"
+                  className="min-w-0 px-2 text-xs"
                   variant={method === 'qris_manual' ? 'default' : 'outline'}
                   onClick={() => setMethod('qris_manual')}
                 >
@@ -309,6 +312,7 @@ export function KasirApp() {
                 <Button
                   type="button"
                   size="sm"
+                  className="min-w-0 px-2 text-xs"
                   variant={method === '' ? 'default' : 'outline'}
                   onClick={() => setMethod('')}
                 >
