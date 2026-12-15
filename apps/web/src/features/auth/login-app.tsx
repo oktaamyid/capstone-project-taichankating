@@ -1,4 +1,4 @@
-import { KeyRound, Loader2, LogIn, UserRound } from 'lucide-react'
+import { AlertCircle, Eye, EyeOff, KeyRound, Loader2, LogIn, UserRound } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -10,6 +10,7 @@ import { writeSession } from '@/lib/session'
 export function LoginApp() {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -47,7 +48,13 @@ export function LoginApp() {
           <span className="font-display text-lg font-bold">Taichan Kating</span>
         </div>
         <div className="space-y-6">
-          <img src="/logo-login.svg" alt="Ilustrasi sate taichan" className="mx-auto w-full max-w-sm" />
+          <div className="relative mx-auto w-full max-w-sm">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-6 rounded-full bg-accent/15 blur-3xl"
+            />
+            <img src="/logo-login.svg" alt="Ilustrasi sate taichan" className="relative w-full" />
+          </div>
           <div className="space-y-2">
             <h1 className="font-display text-3xl leading-tight font-bold">
               Satu layar untuk kasir, dapur, dan laporan.
@@ -62,7 +69,10 @@ export function LoginApp() {
       </section>
 
       <section className="flex items-center justify-center p-6">
-        <form onSubmit={submit} className="w-full max-w-sm space-y-5">
+        <form
+          onSubmit={submit}
+          className="w-full max-w-sm space-y-5 rounded-2xl border bg-card/95 p-6 shadow-sm sm:p-7"
+        >
           <div className="space-y-1 lg:hidden">
             <img src="/favicon.svg" alt="" className="size-10" />
             <h1 className="font-display text-2xl font-bold">Taichan Kating</h1>
@@ -95,17 +105,30 @@ export function LoginApp() {
               <KeyRound className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 id="password"
-                type="password"
+                type={showPassword ? 'text' : 'password'}
                 autoComplete="current-password"
-                className="pl-9"
+                className="pr-10 pl-9"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
               />
+              <button
+                type="button"
+                aria-label={showPassword ? 'Sembunyikan password' : 'Lihat password'}
+                onClick={() => setShowPassword((prev) => !prev)}
+                className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded p-1 text-muted-foreground transition-colors hover:text-foreground"
+              >
+                {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+              </button>
             </div>
           </div>
 
-          {error ? <p className="text-sm font-medium text-destructive">{error}</p> : null}
+          {error ? (
+            <div className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive">
+              <AlertCircle className="mt-0.5 size-4 shrink-0" />
+              <span>{error}</span>
+            </div>
+          ) : null}
 
           <Button type="submit" size="lg" className="w-full" disabled={busy}>
             {busy ? <Loader2 className="animate-spin" /> : <LogIn />}

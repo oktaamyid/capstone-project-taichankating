@@ -43,7 +43,11 @@ export async function unwrap<T>(result: Result<T>): Promise<T> {
   if (!res.error && res.response.ok) return res.data as T
 
   const body = res.error as { error?: { code?: string; message?: string; details?: unknown } } | undefined
-  if (res.response.status === 401 && typeof location !== 'undefined' && location.pathname !== '/login') {
+  if (
+    res.response.status === 401 &&
+    typeof location !== 'undefined' &&
+    location.pathname.replace(/\/+$/, '') !== '/login'
+  ) {
     writeSession(null)
     location.assign('/login')
   }
