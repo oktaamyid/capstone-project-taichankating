@@ -70,6 +70,10 @@ export function KasirApp() {
   }, [menus.data, category, search])
 
   const total = cartTotal(lines)
+  const qtyByMenu = useMemo(
+    () => new Map(lines.map((line) => [line.menuId, line.quantity])),
+    [lines],
+  )
 
   async function submit() {
     if (lines.length === 0) return
@@ -108,7 +112,7 @@ export function KasirApp() {
   if (menus.error) return <ErrorBox error={menus.error} onRetry={() => menus.refetch()} />
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[1fr_24rem]">
+    <div className={cn('grid gap-4 lg:grid-cols-[1fr_24rem]', lines.length > 0 && 'pb-24 lg:pb-0')}>
       <section className="min-w-0 space-y-3">
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative min-w-0 flex-1">
@@ -143,6 +147,7 @@ export function KasirApp() {
             {filtered.map((menu) => {
               const stock = stockByMenu.get(menu.id)
               const disabled = stock?.soldOut ?? false
+              const qty = qtyByMenu.get(menu.id) ?? 0
               return (
                 <button
                   key={menu.id}
@@ -150,11 +155,17 @@ export function KasirApp() {
                   disabled={disabled}
                   onClick={() => setLines((current) => addToCart(current, menu))}
                   className={cn(
-                    'flex flex-col justify-between gap-2 rounded-xl border bg-card p-3 text-left shadow-xs transition-all',
+                    'relative flex flex-col justify-between gap-2 rounded-xl border bg-card p-3 text-left shadow-xs transition-all',
                     'hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md',
+                    qty > 0 && 'border-primary/60 bg-secondary/40 ring-1 ring-primary/20',
                     disabled && 'pointer-events-none opacity-50',
                   )}
                 >
+                  {qty > 0 ? (
+                    <span className="tabular absolute -top-2 -right-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-[11px] font-bold text-primary-foreground shadow-xs">
+                      ×{qty}
+                    </span>
+                  ) : null}
                   <div>
                     <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
                       {menu.category}
@@ -181,7 +192,7 @@ export function KasirApp() {
         )}
       </section>
 
-      <Card className="h-fit lg:sticky lg:top-16">
+      <Card id="kasir-cart" className="h-fit lg:sticky lg:top-16">
         <CardHeader className="pb-2">
           <CardTitle className="flex items-center gap-2 text-base">
             <ShoppingCart className="size-4" /> Pesanan baru
@@ -340,6 +351,25 @@ export function KasirApp() {
           </Button>
         </CardContent>
       </Card>
+
+      {lines.length > 0 ? (
+        <div className="fixed inset-x-0 bottom-0 z-20 border-t bg-card/95 p-3 backdrop-blur lg:hidden">
+          <div className="mx-auto flex max-w-7xl items-center justify-between gap-3">
+            <div>
+              <p className="text-xs text-muted-foreground">{cartCount(lines)} item di keranjang</p>
+              <p className="tabular font-display text-base font-bold">{rupiah(total)}</p>
+            </div>
+            <Button
+              size="default"
+              onClick={() =>
+                document.getElementById('kasir-cart')?.scrollIntoView({ behavior: 'smooth' })
+              }
+            >
+              Lihat keranjang
+            </Button>
+          </div>
+        </div>
+      ) : null}
 
       {created ? (
         <OrderSuccess

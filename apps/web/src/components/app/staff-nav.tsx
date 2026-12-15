@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { normalizePath } from '@/lib/links'
 import { readSession, writeSession, type StaffSession } from '@/lib/session'
 
 const LINKS = [
@@ -31,7 +32,7 @@ export function StaffNav() {
 
   useEffect(() => {
     setSession(readSession())
-    setPath(location.pathname.replace(/\/+$/, '') || '/')
+    setPath(normalizePath(location.pathname))
   }, [])
 
   useEffect(() => {

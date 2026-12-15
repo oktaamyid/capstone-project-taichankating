@@ -33,12 +33,12 @@ Semua endpoint bisnis di bawah `/v1`. Perubahan yang merusak klien (hapus field,
 
 ### Autentikasi & role
 
-| Pemanggil             | Cara                                                    | Akses                                                                         |
-| --------------------- | ------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| Owner                 | `POST /v1/auth/login` → `Authorization: Bearer <token>` | Semua                                                                         |
-| Kasir (`cashier`)     | sama                                                    | Pesanan, tahapan, bayar, checklist, stok (baca), rekap harian, cek pembayaran |
-| Bot WhatsApp/Telegram | header `x-api-key: <SERVICE_API_KEY>`                   | Buat pesanan `source=whatsapp`, lihat pesanan, log pesan WA                   |
-| Publik                | –                                                       | Menu, layar & posisi antrean, pesan via QR meja, webhook gateway              |
+| Pemanggil             | Cara                                                    | Akses                                                                                                          |
+| --------------------- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Owner                 | `POST /v1/auth/login` → `Authorization: Bearer <token>` | Semua                                                                                                          |
+| Kasir (`cashier`)     | sama                                                    | Pesanan, tahapan, bayar, checklist, stok (baca), rekap harian, cek pembayaran                                  |
+| Bot WhatsApp/Telegram | header `x-api-key: <SERVICE_API_KEY>`                   | Buat pesanan `source=whatsapp` (tanpa `payment`), QRIS `gateway` untuk pesanan WA, lihat pesanan, log pesan WA |
+| Publik                | –                                                       | Menu, layar & posisi antrean, pesan via QR meja, webhook gateway                                               |
 
 - Token berlaku `AUTH_TOKEN_TTL_HOURS` (default 12 jam). Setiap request mengecek ulang akun di database: akun dinonaktifkan, role diubah, atau password diganti **langsung** mencabut token lama.
 - Login: pesan error sama untuk username/password salah; dibatasi 5 gagal per akun per 5 menit & 20 per IP per menit.
@@ -108,7 +108,7 @@ Batal:        dari awaiting_payment / queued / processing, hanya kalau BELUM lun
     { "menuName": "Jeruk", "quantity": 1 }, // bot boleh pakai nama menu persis
   ],
   "customerWa": "6281234567890", // wajib kalau source = whatsapp
-  "payment": { "method": "cash" }, // opsional: langsung lunas (cash | qris_manual)
+  "payment": { "method": "cash" }, // opsional, staf saja (bot → 403): langsung lunas (cash | qris_manual)
 }
 // 201 → Order lengkap: queueNumber, status, totalAmount, items (harga snapshot), payments, condiments
 ```
@@ -117,10 +117,10 @@ Pesanan `takeaway`/`gojek_pickup` otomatis mendapat checklist pelengkap aktif (`
 
 ### Pembayaran
 
-| Metode                            | Cara                                                                           | Lunas                         |
-| --------------------------------- | ------------------------------------------------------------------------------ | ----------------------------- |
-| `cash`, `qris_manual`             | `POST /v1/orders/{id}/payments { method }` atau `payment` saat membuat pesanan | Langsung (dikonfirmasi kasir) |
-| `gateway` (QRIS online Ngonlenin) | `POST /v1/orders/{id}/payments { method: "gateway" }` atau otomatis di QR meja | Setelah dikonfirmasi gateway  |
+| Metode                            | Cara                                                                                                                   | Lunas                         |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
+| `cash`, `qris_manual`             | `POST /v1/orders/{id}/payments { method }` atau `payment` saat membuat pesanan                                         | Langsung (dikonfirmasi kasir) |
+| `gateway` (QRIS online Ngonlenin) | `POST /v1/orders/{id}/payments { method: "gateway" }` (staf, atau bot untuk pesanan WhatsApp) atau otomatis di QR meja | Setelah dikonfirmasi gateway  |
 
 Nominal selalu = total pesanan. `POST …/payments { method: "gateway" }` yang dikirim berkali-kali (klik dobel, retry, kasir + pembeli) mengembalikan **QRIS yang sama** selama masih menunggu dan berlaku > 1 menit; QRIS baru hanya dibuat kalau yang lama kedaluwarsa/gagal. Pembayaran tunai/QRIS manual dobel → yang pertama lunas, sisanya 409 `ALREADY_PAID`. Maksimal satu pembayaran lunas per pesanan; pembayaran ganda/terlambat untuk pesanan yang batal atau sudah lunas ditandai `refund_required` dan muncul di `GET /v1/payments/issues` (owner menandai selesai lewat `POST /v1/payments/{id}/refund`).
 
@@ -187,7 +187,8 @@ Bot adalah klien biasa dari API ini dengan `x-api-key`. Bot **tidak** menulis ke
 ```text
 chat pembeli ─▶ bot ─▶ layanan AI (/v1/intent, /v1/extract-order)
                  │
-                 └─▶ API: GET /v1/menus, POST /v1/orders (source=whatsapp|telegram), GET /v1/queue/orders/{id},
+                 └─▶ API: GET /v1/menus, POST /v1/orders (source=whatsapp), GET /v1/orders/{id},
+                          POST /v1/orders/{id}/payments (gateway), GET /v1/queue/orders/{id},
                           POST /v1/wa/messages (log + intent)
 ```
 
@@ -195,7 +196,8 @@ chat pembeli ─▶ bot ─▶ layanan AI (/v1/intent, /v1/extract-order)
 2. Intent pesan → ekstrak item → ringkasan ke pembeli → setelah konfirmasi, `POST /v1/orders` dengan `source: "whatsapp"`, `customerWa`, dan `Idempotency-Key`. Item boleh memakai `menuName`.
 3. Balas nomor antrean dan link `https://<web>/antrean?order=<id>`.
 4. Menu tidak ditemukan → 422 `INVALID_INPUT` dengan nama menunya di `message`.
-5. Catat pesan masuk/keluar ke `POST /v1/wa/messages` (idempoten per `waMessageId`). Intent: `ask_menu | place_order | check_queue | other`.
+5. Pembayaran (opsional): `POST /v1/orders/{id}/payments { method: "gateway" }` dengan `x-api-key` → QRIS online (`qrContent`/`paymentUrl`), dirender bot jadi gambar. Dipanggil ulang selama masih menunggu → QRIS yang sama. Lunas hanya dari konfirmasi gateway; status dibaca lewat `GET /v1/orders/{id}`. Bot ditolak 403 untuk `cash`/`qris_manual`, untuk pesanan non-WhatsApp, dan untuk field `payment` di `POST /v1/orders`.
+6. Catat pesan masuk/keluar ke `POST /v1/wa/messages` (idempoten per `waMessageId`). Intent: `ask_menu | place_order | check_queue | other`.
 
 ## Layanan AI (`ai/`, T30–T31)
 

@@ -5,9 +5,30 @@ import type { QueueBoard } from '@/lib/api/types'
 import { num } from '@/lib/format'
 
 const COLUMNS = [
-  { status: 'queued', label: 'Menunggu' },
-  { status: 'processing', label: 'Dibuat' },
-  { status: 'ready', label: 'Siap' },
+  {
+    status: 'queued',
+    label: 'Menunggu',
+    panelClass: 'bg-white/5',
+    headerClass: 'text-amber-300',
+    cardClass: 'bg-white/10',
+    dotClass: 'bg-amber-400',
+  },
+  {
+    status: 'processing',
+    label: 'Dibuat',
+    panelClass: 'bg-white/5',
+    headerClass: 'text-sky-300',
+    cardClass: 'bg-white/10',
+    dotClass: 'bg-sky-400',
+  },
+  {
+    status: 'ready',
+    label: 'Siap',
+    panelClass: 'border border-emerald-400/30 bg-emerald-500/10',
+    headerClass: 'text-emerald-300',
+    cardClass: 'border border-emerald-400/25 bg-emerald-500/15',
+    dotClass: 'bg-emerald-400 animate-pulse',
+  },
 ] as const
 
 export function LayarApp() {
@@ -63,15 +84,18 @@ export function LayarApp() {
         {COLUMNS.map((column) => {
           const rows = data?.data.filter((row) => row.status === column.status) ?? []
           return (
-            <div key={column.status} className="rounded-2xl bg-white/5 p-4">
-              <p className="mb-3 text-sm font-semibold tracking-wide uppercase opacity-60">
+            <div key={column.status} className={`rounded-2xl p-4 ${column.panelClass}`}>
+              <p
+                className={`mb-3 flex items-center gap-2 text-sm font-semibold tracking-wide uppercase ${column.headerClass}`}
+              >
+                <span className={`size-2 rounded-full ${column.dotClass}`} />
                 {column.label} · {rows.length}
               </p>
               <div className="space-y-2">
                 {rows.map((row) => (
                   <div
                     key={row.id}
-                    className="flex items-baseline justify-between gap-3 rounded-xl bg-white/10 px-4 py-3"
+                    className={`flex items-baseline justify-between gap-3 rounded-xl px-4 py-3 ${column.cardClass}`}
                   >
                     <span className="tabular font-display text-3xl font-bold">{row.queueNumber}</span>
                     <span className="truncate text-right text-sm opacity-80">

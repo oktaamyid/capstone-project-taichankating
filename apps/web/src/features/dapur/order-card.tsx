@@ -31,6 +31,15 @@ const NEXT_STAGE: Partial<Record<OrderStatus, { stage: 'processing' | 'ready' | 
   ready: { stage: 'completed', label: 'Selesaikan' },
 }
 
+const STATUS_BORDER: Record<OrderStatus, string> = {
+  awaiting_payment: 'border-l-amber-400',
+  queued: 'border-l-status-antre',
+  processing: 'border-l-status-diproses',
+  ready: 'border-l-status-siap',
+  completed: 'border-l-status-selesai',
+  cancelled: 'border-l-status-dibatalkan',
+}
+
 export function KitchenOrderCard({ order }: { order: Order }) {
   const queryClient = useQueryClient()
   const [cancelOpen, setCancelOpen] = useState(false)
@@ -112,7 +121,13 @@ export function KitchenOrderCard({ order }: { order: Order }) {
   const isLate = order.status !== 'completed' && order.status !== 'cancelled' && Date.now() - new Date(order.createdAt).getTime() > 20 * 60_000
 
   return (
-    <Card className={cn('gap-0 overflow-hidden py-0', isLate && 'border-destructive/50')}>
+    <Card
+      className={cn(
+        'gap-0 overflow-hidden border-l-4 py-0',
+        STATUS_BORDER[order.status],
+        isLate && 'border-destructive/50',
+      )}
+    >
       <div className="flex items-center justify-between gap-2 bg-muted/60 px-3 py-2">
         <div className="flex items-center gap-2">
           <span className="tabular font-display text-lg font-bold">
