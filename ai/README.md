@@ -52,7 +52,7 @@ GEMINI_API_KEY=... python eval_gemini.py      # dengan Gemini -> artifacts/gemin
 
 Skrip menguji 12 pertanyaan di luar konteks (berbeda dari data latih dan dari `tests/`) dan 8 contoh pesanan.
 
-Hasil tanpa Gemini (model intent + aturan, `artifacts/rules_eval.md`): **12/12 pertanyaan di luar konteks ditolak**. Ekstraksi aturan masih salah di 4 dari 8 contoh pesanan (mis. "telor gulung", "aqua 1" terbaca 2, "capucino", "bakso urat" tidak dilaporkan sebagai menu yang tidak ada). Hasil dengan Gemini: _diisi setelah dijalankan dengan API key_.
+Hasil tanpa Gemini (model intent + aturan, [`artifacts/rules_eval.md`](artifacts/rules_eval.md)): **12/12 pertanyaan di luar konteks ditolak** dan **8/8 contoh pesanan diekstrak sesuai harapan** (termasuk deteksi typo `"telor gulung"` / `"capucino"`, pemisahan jumlah `"lontong 2, aqua 1"`, `"pedes bgt"` → `extra_pedas`, serta menu tidak tersedia ke `unmatched`). Hasil dengan Gemini: _diisi setelah dijalankan dengan API key_.
 
 ## Struktur
 

@@ -12,6 +12,7 @@ dan dari test di tests/test_api.py.
 
 import csv
 import os
+import re
 import time
 from datetime import datetime
 from pathlib import Path
@@ -20,8 +21,16 @@ from app.models import load_models
 from app.schemas import MenuRef
 
 ROOT = Path(__file__).parent
+SEED_SQL = ROOT.parent / "apps" / "api" / "seed" / "01_master.sql"
 MENU_CSV = ROOT.parent / "ds" / "data" / "menus.csv"
 OUT_DIR = ROOT / "artifacts"
+
+_CATEGORY_MAP = {
+    "Taichan": "sate",
+    "Minuman": "minuman",
+    "Karbo": "pelengkap",
+    "Tambahan": "add_on",
+}
 
 OUT_OF_SCOPE = [
     "kak bisa bantu kerjain tugas statistika aku ga",
@@ -51,12 +60,51 @@ ORDERS = [
 
 
 def load_menus() -> list[MenuRef]:
-    with MENU_CSV.open(encoding="utf-8") as f:
-        return [
-            MenuRef(id=r["menu_id"], name=r["menu_name"], category=r["category"])
-            for r in csv.DictReader(f)
-            if r["is_active"].lower() == "true"
-        ]
+    if MENU_CSV.exists():
+        with MENU_CSV.open(encoding="utf-8") as f:
+            return [
+                MenuRef(id=r["menu_id"], name=r["menu_name"], category=r["category"])
+                for r in csv.DictReader(f)
+                if r["is_active"].lower() == "true"
+            ]
+
+    sql = SEED_SQL.read_text(encoding="utf-8")
+    cats = dict(
+        re.findall(
+            r"\('([0-9a-f-]+)',\s*'([^']+)',\s*\d+\)",
+            sql.split("INSERT INTO menus")[0],
+        )
+    )
+    menus_part = sql.split("INSERT INTO menus")[1].split("ON CONFLICT")[0]
+    rows = re.findall(r"\('([0-9a-f-]+)',\s*'([0-9a-f-]+)',\s*'([^']+)',\s*\d+\)", menus_part)
+    # ID mengikuti katalog lama (ds/data/menus.csv, kolom "Harapan" di ORDERS), bukan urutan seed:
+    # seed punya "Teh Tawar" terpisah, jadi urutan baris menggeser semua ID mulai M08.
+    return [
+        MenuRef(
+            id=_LEGACY_IDS.get(name.lower(), f"X{idx:02d}"),
+            name=name,
+            category=_CATEGORY_MAP[cats[cat_id]],  # type: ignore[arg-type]
+        )
+        for idx, (_mid, cat_id, name) in enumerate(rows, 1)
+    ]
+
+
+_LEGACY_IDS = {
+    "taichan original": "M01",
+    "taichan kulit": "M02",
+    "taichan mix": "M03",
+    "taichan crispy": "M04",
+    "taichan telur gulung": "M05",
+    "air mineral": "M06",
+    "teh manis": "M07",
+    "cappucino": "M08",
+    "jeruk": "M09",
+    "nasi": "M10",
+    "lontong": "M11",
+    "mie": "M12",
+    "extra mozarella": "M13",
+    "teh tawar": "M14",
+}
 
 
 def fmt_order(res) -> str:
