@@ -121,9 +121,11 @@
   }
   html {
     -webkit-text-size-adjust: 100%;
+    overflow-x: clip;
   }
   body {
     @apply bg-background text-foreground font-sans antialiased;
+    overflow-x: clip;
     /* Tekstur latar: dua wash hangat + grid titik. Tanpa aset gambar. */
     background-image:
       radial-gradient(60rem 32rem at 12% -12%, color-mix(in srgb, var(--primary) 7%, transparent), transparent 70%),
