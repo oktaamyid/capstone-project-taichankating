@@ -14,7 +14,7 @@ from . import replies as R
 from . import telegram as tg
 from . import whatsapp as wa
 from .ai_client import HttpAI
-from .backend import INTENT_TO_API, WA_PHONE, BackendError, build_backend
+from .backend import INTENT_TO_API, WA_PHONE, BackendError, build_backend, normalize_wa
 from .config import Settings
 from .conversation import Conversation, Turn
 
@@ -31,8 +31,11 @@ def build_conversation(s: Settings) -> Conversation:
             s.service_api_key,
             s.http_timeout_s,
             accepts_telegram=s.api_accepts_telegram,
+            cashier_username=s.bot_cashier_username,
+            cashier_password=s.bot_cashier_password,
         ),
         web_url=s.web_url,
+        payment_mode=s.bot_payment,
         pending_ttl_s=s.pending_ttl_s,
     )
 
@@ -48,9 +51,11 @@ def create_app(
     if wa_send is None and s.wa_access_token and s.wa_phone_number_id:
         wa_send = wa.WhatsAppSender(
             s.wa_access_token, s.wa_phone_number_id, s.wa_graph_version
-        ).send_text
+        ).send
     if tg_send is None and s.tg_bot_token:
-        tg_send = tg.TelegramSender(s.tg_bot_token).send_text
+        tg_send = tg.TelegramSender(s.tg_bot_token).send
+    if s.bot_payment == "qris" and s.backend_mode == "http" and not s.bot_cashier_username:
+        log.warning("BOT_PAYMENT=qris tapi BOT_CASHIER_USERNAME kosong: QRIS hanya dari kasir")
     if not s.wa_app_secret:
         if s.wa_skip_signature:
             log.warning("WA_SKIP_SIGNATURE=1: tanda tangan webhook TIDAK dicek (hanya untuk lokal)")
@@ -96,7 +101,7 @@ def create_app(
         for body, sent_id in zip(turn.replies, sent_ids, strict=True):
             if sent_id:
                 out = {"waMessageId": sent_id, "direction": "outbound", "waPhone": msg.wa_id}
-                entries.append(out | {"body": body[:4096]})
+                entries.append(out | {"body": R.text_of(body)[:4096]})
         for entry in entries:
             try:
                 convo.backend.log_message(entry)
@@ -148,11 +153,17 @@ def create_app(
         if msg is None or tg_send is None or tg_dedupe.seen(str(msg.update_id)):
             return
         try:
-            if not msg.text:
+            phone = normalize_wa(msg.contact_phone) if msg.contact_phone else None
+            text = phone or msg.text
+            if not text:
                 out = [R.NON_TEXT]
             else:
                 out = convo.handle(
-                    f"tg:{msg.chat_id}", "telegram", msg.text, tg.customer_label(msg.chat_id)
+                    f"tg:{msg.chat_id}",
+                    "telegram",
+                    text,
+                    tg.customer_label(msg.chat_id),
+                    customer_wa=phone,
                 )
             for reply in out:
                 tg_send(msg.chat_id, reply)

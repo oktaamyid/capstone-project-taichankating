@@ -17,6 +17,11 @@ class Settings:
     service_api_key: str = field(default_factory=lambda: _env("SERVICE_API_KEY"))
     # 1 setelah API utama menerima source=telegram (tanpa customerWa).
     api_accepts_telegram: bool = field(default_factory=lambda: _env("API_ACCEPTS_TELEGRAM") == "1")
+    # kasir = pembeli bayar di kasir; qris = bot kirim gambar QRIS setelah pesanan dibuat.
+    bot_payment: str = field(default_factory=lambda: _env("BOT_PAYMENT", "kasir").lower())
+    # Akun kasir khusus bot untuk POST /v1/orders/{id}/payments (QRIS online). Jangan di-commit.
+    bot_cashier_username: str = field(default_factory=lambda: _env("BOT_CASHIER_USERNAME"))
+    bot_cashier_password: str = field(default_factory=lambda: _env("BOT_CASHIER_PASSWORD"))
     # Catat pesan masuk/keluar ke POST /v1/wa/messages (hanya mode http).
     wa_log_enabled: bool = field(default_factory=lambda: _env("WA_LOG", "1") != "0")
     web_url: str = field(default_factory=lambda: _env("WEB_URL", "http://localhost:4321"))
