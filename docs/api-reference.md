@@ -47,7 +47,7 @@ API kasir, antrean, pembayaran, dan laporan **Taichan Kating** (warung sate taic
 | `POST` | `/v1/orders` | [Buat pesanan kasir / WhatsApp dan ambil nomor antrean](#createorder) | login / API key bot |
 | `GET` | `/v1/orders/{id}` | [Detail pesanan](#getorder) | login / API key bot |
 | `POST` | `/v1/orders/{id}/stage` | [Majukan tahap pesanan (diproses / siap / selesai / batal)](#setorderstage) | login |
-| `POST` | `/v1/orders/{id}/payments` | [Catat pembayaran pesanan (tunai, QRIS kasir, atau QRIS online)](#createorderpayment) | login |
+| `POST` | `/v1/orders/{id}/payments` | [Catat pembayaran pesanan (tunai, QRIS kasir, atau QRIS online)](#createorderpayment) | login / API key bot |
 | `PATCH` | `/v1/orders/{id}/condiments/{condimentId}` | [Centang pelengkap yang sudah dimasukkan ke kantong (bungkus/pick-up)](#toggleordercondiment) | login |
 | `GET` | `/v1/queue/board` | [Layar antrean publik](#getqueueboard) | publik |
 | `GET` | `/v1/queue/orders/{id}` | [Posisi antrean pembeli (link/QR struk)](#getqueueposition) | publik |
@@ -425,7 +425,7 @@ Default hari ini (WIB). Filter status turunan, kanal, jenis, dan pencarian nama/
 
 `POST /v1/orders` — **Buat pesanan kasir / WhatsApp dan ambil nomor antrean**
 
-Harga & total dihitung database dari menu aktif; stok harian (kalau diatur) dikurangi atomik. Opsional `payment` untuk langsung mencatat tunai/QRIS kasir. Kirim `Idempotency-Key` agar tombol yang ditekan dua kali tidak membuat pesanan dobel (201 = baru, 200 = pesanan yang sama dikembalikan). Bot hanya boleh source=whatsapp. **Akses:** owner, kasir, bot (API key).
+Harga & total dihitung database dari menu aktif; stok harian (kalau diatur) dikurangi atomik. Opsional `payment` untuk langsung mencatat tunai/QRIS kasir. Kirim `Idempotency-Key` agar tombol yang ditekan dua kali tidak membuat pesanan dobel (201 = baru, 200 = pesanan yang sama dikembalikan). Bot hanya boleh source=whatsapp dan tidak boleh mengisi `payment` (403). **Akses:** owner, kasir, bot (API key).
 
 | Parameter | Lokasi | Tipe | Wajib | Keterangan |
 | --- | --- | --- | --- | --- |
@@ -512,7 +512,7 @@ Urutan dijaga database: antre → diproses → siap → selesai. Selesai butuh l
 
 `POST /v1/orders/{id}/payments` — **Catat pembayaran pesanan (tunai, QRIS kasir, atau QRIS online)**
 
-`cash` / `qris_manual`: langsung lunas (dikonfirmasi kasir). `gateway`: membuat QRIS online Ngonlenin dan mengembalikan `qrContent`/`paymentUrl`; lunas setelah dikonfirmasi gateway. Nominal selalu = total pesanan. 409 kalau pesanan batal atau sudah lunas. **Akses:** owner, kasir.
+`cash` / `qris_manual`: langsung lunas (dikonfirmasi kasir). `gateway`: membuat QRIS online Ngonlenin dan mengembalikan `qrContent`/`paymentUrl`; lunas setelah dikonfirmasi gateway. Nominal selalu = total pesanan. 409 kalau pesanan batal atau sudah lunas. Bot hanya boleh `gateway` untuk pesanan WhatsApp (lainnya 403). **Akses:** owner, kasir, bot (API key).
 
 | Parameter | Lokasi | Tipe | Wajib | Keterangan |
 | --- | --- | --- | --- | --- |

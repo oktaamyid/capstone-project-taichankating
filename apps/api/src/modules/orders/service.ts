@@ -241,6 +241,10 @@ export async function createStaffOrder(
   if (opts.serviceOnly && input.source !== 'whatsapp') {
     throw new AppError(403, 'FORBIDDEN', 'Bot hanya boleh membuat pesanan WhatsApp')
   }
+  if (opts.serviceOnly && input.payment) {
+    // Pembayaran tunai/QRIS kasir hanya boleh dicatat staf yang menerima uangnya.
+    throw new AppError(403, 'FORBIDDEN', 'Bot tidak boleh mencatat pembayaran')
+  }
   if (input.source === 'whatsapp' && !input.customerWa) {
     throw new AppError(422, 'WHATSAPP_REQUIRED', 'Nomor WhatsApp wajib untuk pesanan WhatsApp')
   }
@@ -283,6 +287,26 @@ export async function createStaffOrder(
       }
     }
     throw err
+  }
+}
+
+/**
+ * Bot (x-api-key) hanya boleh membuat QRIS online (`gateway`) untuk pesanan WhatsApp.
+ * Lunasnya tetap dari konfirmasi gateway, jadi bot tidak bisa menandai pesanan lunas sendiri;
+ * tunai/QRIS kasir hanya dicatat staf yang menerima uangnya.
+ */
+export async function assertBotCanStartPayment(db: Database, orderId: string, method: string) {
+  if (method !== 'gateway') {
+    throw new AppError(403, 'FORBIDDEN', 'Bot hanya boleh membuat QRIS online (gateway)')
+  }
+  const [order] = await db
+    .select({ source: orders.orderSource })
+    .from(orders)
+    .where(eq(orders.orderId, orderId))
+    .limit(1)
+  if (!order) throw notFound('Pesanan')
+  if (order.source !== 'whatsapp') {
+    throw new AppError(403, 'FORBIDDEN', 'Bot hanya boleh membuat QRIS untuk pesanan WhatsApp')
   }
 }
 

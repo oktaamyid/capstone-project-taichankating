@@ -7007,7 +7007,7 @@
         ],
         "operationId": "createOrder",
         "summary": "Buat pesanan kasir / WhatsApp dan ambil nomor antrean",
-        "description": "Harga & total dihitung database dari menu aktif; stok harian (kalau diatur) dikurangi atomik. Opsional `payment` untuk langsung mencatat tunai/QRIS kasir. Kirim `Idempotency-Key` agar tombol yang ditekan dua kali tidak membuat pesanan dobel (201 = baru, 200 = pesanan yang sama dikembalikan). Bot hanya boleh source=whatsapp. **Akses:** owner, kasir, bot (API key).",
+        "description": "Harga & total dihitung database dari menu aktif; stok harian (kalau diatur) dikurangi atomik. Opsional `payment` untuk langsung mencatat tunai/QRIS kasir. Kirim `Idempotency-Key` agar tombol yang ditekan dua kali tidak membuat pesanan dobel (201 = baru, 200 = pesanan yang sama dikembalikan). Bot hanya boleh source=whatsapp dan tidak boleh mengisi `payment` (403). **Akses:** owner, kasir, bot (API key).",
         "security": [
           {
             "bearerAuth": []
@@ -7412,10 +7412,13 @@
         ],
         "operationId": "createOrderPayment",
         "summary": "Catat pembayaran pesanan (tunai, QRIS kasir, atau QRIS online)",
-        "description": "`cash` / `qris_manual`: langsung lunas (dikonfirmasi kasir). `gateway`: membuat QRIS online Ngonlenin dan mengembalikan `qrContent`/`paymentUrl`; lunas setelah dikonfirmasi gateway. Nominal selalu = total pesanan. 409 kalau pesanan batal atau sudah lunas. **Akses:** owner, kasir.",
+        "description": "`cash` / `qris_manual`: langsung lunas (dikonfirmasi kasir). `gateway`: membuat QRIS online Ngonlenin dan mengembalikan `qrContent`/`paymentUrl`; lunas setelah dikonfirmasi gateway. Nominal selalu = total pesanan. 409 kalau pesanan batal atau sudah lunas. Bot hanya boleh `gateway` untuk pesanan WhatsApp (lainnya 403). **Akses:** owner, kasir, bot (API key).",
         "security": [
           {
             "bearerAuth": []
+          },
+          {
+            "serviceApiKey": []
           }
         ],
         "parameters": [

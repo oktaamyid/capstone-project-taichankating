@@ -7,6 +7,7 @@ import { getPaymentRow, startGatewayPayment } from '../payments/service.ts'
 import * as fn from '../../db/sql.ts'
 import { CondimentToggle, OrderListQuery, orderModel, PaymentCreate, StageInput } from './model.ts'
 import {
+  assertBotCanStartPayment,
   createStaffOrder,
   getOrder,
   listOrders,
@@ -68,7 +69,7 @@ export const ordersModule = ({ db, auth, gateway, config }: AppContext) =>
             'Opsional `payment` untuk langsung mencatat tunai/QRIS kasir. ' +
             'Kirim `Idempotency-Key` agar tombol yang ditekan dua kali tidak membuat pesanan dobel ' +
             '(201 = baru, 200 = pesanan yang sama dikembalikan). ' +
-            `Bot hanya boleh source=whatsapp. ${rolesNote(STAFF_AND_BOT)}`,
+            `Bot hanya boleh source=whatsapp dan tidak boleh mengisi \`payment\` (403). ${rolesNote(STAFF_AND_BOT)}`,
           security: security(STAFF_AND_BOT),
         },
       },
@@ -115,7 +116,10 @@ export const ordersModule = ({ db, auth, gateway, config }: AppContext) =>
     })
     .post(
       '/:id/payments',
-      async ({ params, body, set }) => {
+      async ({ params, body, principal, set }) => {
+        if (principal.kind === 'service') {
+          await assertBotCanStartPayment(db, params.id, body.method)
+        }
         set.status = 201
         if (body.method === 'gateway') {
           return startGatewayPayment(db, gateway, params.id, { ttlMinutes: config.qrTtlMinutes })
@@ -124,7 +128,7 @@ export const ordersModule = ({ db, auth, gateway, config }: AppContext) =>
         return toPaymentDto(await getPaymentRow(db, created.paymentId))
       },
       {
-        auth: STAFF,
+        auth: STAFF_AND_BOT,
         params: IdParam,
         body: PaymentCreate,
         response: {
@@ -144,8 +148,9 @@ export const ordersModule = ({ db, auth, gateway, config }: AppContext) =>
             '`cash` / `qris_manual`: langsung lunas (dikonfirmasi kasir). `gateway`: membuat QRIS online ' +
             'Ngonlenin dan mengembalikan `qrContent`/`paymentUrl`; lunas setelah dikonfirmasi gateway. ' +
             'Nominal selalu = total pesanan. 409 kalau pesanan batal atau sudah lunas. ' +
-            rolesNote(STAFF),
-          security: security(STAFF),
+            'Bot hanya boleh `gateway` untuk pesanan WhatsApp (lainnya 403). ' +
+            rolesNote(STAFF_AND_BOT),
+          security: security(STAFF_AND_BOT),
         },
       },
     )
