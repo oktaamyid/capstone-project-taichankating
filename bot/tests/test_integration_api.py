@@ -17,6 +17,7 @@ import pytest
 
 from app.backend import BackendError, HttpBackend
 from app.conversation import Conversation
+from app.replies import Image
 from tests.test_bot import FakeAI
 
 API = os.environ.get("BOT_IT_API_URL", "").rstrip("/")
@@ -150,14 +151,59 @@ def test_full_conversation_against_real_api(backend):
     assert "masih antre" in say("cek antrean")
 
 
-def test_telegram_is_refused_with_clear_message(backend):
+def test_telegram_without_number_is_refused_with_clear_message(backend):
     with pytest.raises(BackendError) as err:
         backend.create_order(draft(backend), source="telegram", customer_name="TG",
                              customer_wa=None, idempotency_key=str(uuid.uuid4()))  # fmt: skip
-    assert err.value.code == "SOURCE_NOT_SUPPORTED"
+    assert err.value.code == "WHATSAPP_REQUIRED"
     # Dengan flag dinyalakan, API sungguhan yang menolak (source enum belum punya telegram).
     tg = HttpBackend(API, KEY, accepts_telegram=True)
     with pytest.raises(BackendError) as err:
         tg.create_order(draft(backend), source="telegram", customer_name="TG",
                         customer_wa=None, idempotency_key=str(uuid.uuid4()))  # fmt: skip
     assert err.value.status == 422
+
+
+def test_telegram_with_number_is_sent_as_whatsapp(backend):
+    order = backend.create_order(draft(backend), source="telegram", customer_name="TG",
+                                 customer_wa=WA, idempotency_key=str(uuid.uuid4()))  # fmt: skip
+    assert order["queueNumber"] >= 1
+
+
+def crispy_extract(backend):
+    return {"order": draft(backend), "unmatched": [], "confidence": 0.9,
+            "outOfScope": False, "engine": "gemini"}  # fmt: skip
+
+
+def test_qris_conversation_against_real_api(backend):
+    c = Conversation(ai=FakeAI(extract=crispy_extract(backend)), backend=backend,
+                     web_url="https://web.test", payment_mode="qris")  # fmt: skip
+    key = f"wa:{uuid.uuid4()}"
+
+    def say(text):
+        return c.handle(key, "whatsapp", text, "WA ••8111", customer_wa=WA)
+
+    say("crispy 2")
+    text, image = say("ya")
+    assert "Pesanan diterima" in text and isinstance(image, Image)
+    assert image.png.startswith(b"\x89PNG")
+    order_id = c.state(key).last_order_id
+    [p] = backend.get_order(order_id)["payments"]
+    assert p["method"] == "gateway" and p["status"] == "pending" and p["qrContent"]
+    # "bayar" memakai ulang QRIS yang sama.
+    assert isinstance(say("bayar")[0], Image)
+    assert len(backend.get_order(order_id)["payments"]) == 1
+    # Simulasi pembeli membayar (route hanya ada di provider mock).
+    ref = p["id"]
+    res = httpx.post(f"{API}/v1/payments/mock/{ref}/pay", json={})
+    if res.status_code == 404:
+        pytest.skip("provider gateway bukan mock")
+    assert "lunas" in say("bayar")[0]
+
+
+def test_bot_key_cannot_record_cash(backend):
+    order = backend.create_order(draft(backend), source="whatsapp", customer_name="WA",
+                                 customer_wa=WA, idempotency_key=str(uuid.uuid4()))  # fmt: skip
+    with pytest.raises(BackendError) as err:
+        backend._req("POST", f"/v1/orders/{order['id']}/payments", json={"method": "cash"})
+    assert err.value.status == 403

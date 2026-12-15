@@ -86,7 +86,7 @@ def test_create_order_sends_v2_body_and_idempotency_key():
 @pytest.mark.parametrize(
     ("source", "wa", "code"),
     [("whatsapp", None, "WHATSAPP_REQUIRED"), ("whatsapp", "0812", "WHATSAPP_REQUIRED"),
-     ("telegram", None, "SOURCE_NOT_SUPPORTED")],
+     ("telegram", None, "WHATSAPP_REQUIRED")],
 )  # fmt: skip
 def test_order_rejected_locally_before_calling_api(source, wa, code):
     b, calls = backend(lambda req: httpx.Response(500))
@@ -107,7 +107,58 @@ def test_telegram_source_is_passed_through_when_api_accepts_it():
                    customer_wa="6281234568111", idempotency_key="k")  # fmt: skip
     body = json.loads(calls[0].content)
     assert body["source"] == "telegram" and body["type"] == "gojek_pickup"
-    assert "customerWa" not in body
+    assert body["customerWa"] == "6281234568111" and "notes" not in body
+
+
+def test_telegram_order_is_sent_as_whatsapp_with_given_number():
+    b, calls = backend(
+        lambda req: httpx.Response(201, json={"id": ORDER_ID, "queueNumber": 1, "totalAmount": 1})
+    )
+    draft = {"type": "bungkus", "note": "dekat pintu", "items": [{"menuId": CRISPY, "quantity": 1}]}
+    b.create_order(draft, source="telegram", customer_name="TG ••1234",
+                   customer_wa="6281234568111", idempotency_key="k")  # fmt: skip
+    body = json.loads(calls[0].content)
+    assert body["source"] == "whatsapp" and body["customerWa"] == "6281234568111"
+    assert body["notes"] == "[via Telegram] dekat pintu"
+
+
+ORDER_DETAIL = {
+    "id": ORDER_ID, "queueNumber": 7, "status": "queued", "totalAmount": "46000",
+    "payments": [
+        {"id": "p1", "method": "gateway", "status": "pending", "amount": 46000,
+         "paymentUrl": "https://pay.test/p1", "qrContent": "00020101021226...",
+         "expiresAt": "2026-12-15T12:30:00.000Z", "createdAt": "2026-12-15T12:15:00.000Z",
+         "paidAt": None},
+    ],
+}  # fmt: skip
+
+
+def test_get_order_maps_payments_with_service_key():
+    b, calls = backend(lambda req: httpx.Response(200, json=ORDER_DETAIL))
+    detail = b.get_order(ORDER_ID)
+    assert calls[0].url.path == f"/v1/orders/{ORDER_ID}"
+    assert calls[0].headers["x-api-key"] == "k" * 64
+    assert detail["totalPrice"] == 46000 and detail["queueNumber"] == 7
+    assert detail["payments"][0]["qrContent"] == "00020101021226..."
+
+
+def test_start_payment_uses_bot_key_and_gateway_only():
+    b, calls = backend(lambda req: httpx.Response(201, json=ORDER_DETAIL["payments"][0]))
+    p = b.start_payment(ORDER_ID)
+    assert p["qrContent"] == "00020101021226..." and p["method"] == "gateway"
+    req = calls[0]
+    assert req.method == "POST" and req.url.path == f"/v1/orders/{ORDER_ID}/payments"
+    assert req.headers["x-api-key"] == "k" * 64 and "authorization" not in req.headers
+    assert json.loads(req.content) == {"method": "gateway"}
+
+
+def test_normalize_wa():
+    from app.backend import normalize_wa
+
+    assert normalize_wa("0812-3456-7890") == "6281234567890"
+    assert normalize_wa("+62 812 3456 7890") == "6281234567890"
+    assert normalize_wa("81234567890") == "6281234567890"
+    assert normalize_wa("halo") is None and normalize_wa("0812") is None
 
 
 def test_limits_match_api_validation():

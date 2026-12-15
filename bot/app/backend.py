@@ -9,6 +9,9 @@ yang dipakai percakapan + layanan AI (`ai/` masih memakai nilai lama: `bungkus`,
 Bentuk internal yang dikembalikan kedua backend:
 - menu:   {id, name, category: sate|minuman|pelengkap|add_on, price: int}
 - order:  {id, queueNumber, totalPrice}
+- detail: {id, queueNumber, status, totalPrice, payments: [payment]}
+- payment: {id, method: cash|qris_manual|gateway, status: pending|paid|..., amount,
+            paymentUrl: str|None, qrContent: str|None, expiresAt: str|None}
 - ticket: {id, queueNumber, status: queued|processing|ready|completed|cancelled|awaiting_payment,
            ordersAhead: int|None}
 """
@@ -88,6 +91,29 @@ class Backend(Protocol):
     ) -> dict: ...
     def get_queue_ticket(self, order_id: str) -> dict: ...
     def log_message(self, entry: dict) -> None: ...
+    def get_order(self, order_id: str) -> dict: ...
+    def start_payment(self, order_id: str) -> dict | None: ...
+    def needs_wa_number(self, source: str) -> bool: ...
+
+
+def normalize_wa(text: str) -> str | None:
+    """Nomor yang diketik pembeli (0812..., +62 812-..., 62812...) -> 62812..., atau None."""
+    digits = re.sub(r"[\s\-().]", "", text.strip())
+    if digits.startswith("+"):
+        digits = digits[1:]
+    if not digits.isdigit():
+        return None
+    if digits.startswith("0"):
+        digits = "62" + digits[1:]
+    elif digits.startswith("8"):
+        digits = "62" + digits
+    return digits if WA_PHONE.match(digits) else None
+
+
+def resolve_source(source: str, accepts_telegram: bool) -> str:
+    """Kanal yang dikirim ke API. Selama API belum menerima source=telegram, pesanan Telegram
+    dikirim sebagai `whatsapp` dengan nomor WA yang diberikan pembeli (saran backend, PR 12)."""
+    return "whatsapp" if source == "telegram" and not accepts_telegram else source
 
 
 def clip(text: str, limit: int) -> str:
@@ -118,7 +144,13 @@ def item_note(item: dict) -> str | None:
     return clip(", ".join(parts), 100) or None
 
 
-def build_order_body(draft: dict, source: str, customer_name: str, customer_wa: str | None) -> dict:
+def build_order_body(
+    draft: dict,
+    source: str,
+    customer_name: str,
+    customer_wa: str | None,
+    channel: str | None = None,
+) -> dict:
     """Draf dari layanan AI -> body `POST /v1/orders` (OrderCreate v2).
 
     Batas sama dengan apps/api (orders/model.ts + CHECK SQL): quantity 1-99, note item <= 100,
@@ -138,9 +170,35 @@ def build_order_body(draft: dict, source: str, customer_name: str, customer_wa: 
     }
     if customer_wa:
         order["customerWa"] = customer_wa
-    if draft.get("note"):
-        order["notes"] = clip(str(draft["note"]), 200)
+    notes = str(draft.get("note") or "")
+    if channel and channel != source:
+        # Pesanan Telegram yang dikirim sebagai whatsapp: tandai supaya kasir tahu kanal aslinya.
+        notes = f"[via {channel.capitalize()}] {notes}".strip()
+    if notes:
+        order["notes"] = clip(notes, 200)
     return order
+
+
+def payment_view(p: dict) -> dict:
+    return {
+        "id": p["id"],
+        "method": p.get("method"),
+        "status": p.get("status"),
+        "amount": _int(p.get("amount")),
+        "paymentUrl": p.get("paymentUrl"),
+        "qrContent": p.get("qrContent"),
+        "expiresAt": p.get("expiresAt"),
+    }
+
+
+def order_view(o: dict) -> dict:
+    return {
+        "id": o["id"],
+        "queueNumber": o.get("queueNumber"),
+        "status": o.get("status"),
+        "totalPrice": _int(o.get("totalAmount", o.get("totalPrice"))),
+        "payments": [payment_view(p) for p in o.get("payments") or []],
+    }
 
 
 def _int(v: Any) -> int:
@@ -222,25 +280,19 @@ class HttpBackend:
         customer_wa: str | None,
         idempotency_key: str,
     ) -> dict:
-        if source == "telegram" and not self.accepts_telegram:
-            raise BackendError(
-                422,
-                "SOURCE_NOT_SUPPORTED",
-                "Pemesanan lewat Telegram belum bisa dicatat ke sistem antrean. Silakan pesan "
-                "lewat WhatsApp atau langsung di kasir ya kak.",
-            )
-        if source == "whatsapp" and not (customer_wa and WA_PHONE.match(customer_wa)):
+        api_source = resolve_source(source, self.accepts_telegram)
+        valid_wa = customer_wa if customer_wa and WA_PHONE.match(customer_wa) else None
+        if api_source == "whatsapp" and not valid_wa:
             raise BackendError(
                 422,
                 "WHATSAPP_REQUIRED",
-                "Pemesanan lewat chat ini belum bisa dicatat. Silakan pesan lewat WhatsApp "
-                "nomor Indonesia (62...) atau langsung di kasir ya kak.",
+                "Nomor WhatsApp kakak dibutuhkan untuk mencatat pesanan (format 0812... atau "
+                "62812...). Atau pesan langsung di kasir ya kak.",
             )
-        wa = customer_wa if source == "whatsapp" else None
         order = self._req(
             "POST",
             "/v1/orders",
-            json=build_order_body(draft, source, customer_name, wa),
+            json=build_order_body(draft, api_source, customer_name, valid_wa, channel=source),
             headers={"idempotency-key": idempotency_key},
         )
         return {
@@ -261,6 +313,22 @@ class HttpBackend:
 
     def log_message(self, entry: dict) -> None:
         self._req("POST", "/v1/wa/messages", json=entry)
+
+    def needs_wa_number(self, source: str) -> bool:
+        return resolve_source(source, self.accepts_telegram) == "whatsapp"
+
+    def get_order(self, order_id: str) -> dict:
+        """`GET /v1/orders/{id}` (x-api-key): status + `payments[]` berisi qrContent/paymentUrl."""
+        return order_view(self._req("GET", f"/v1/orders/{order_id}"))
+
+    def start_payment(self, order_id: str) -> dict | None:
+        """Buat (atau pakai ulang) QRIS online: `POST /v1/orders/{id}/payments` method=gateway.
+
+        Cukup `x-api-key` bot; API hanya mengizinkan gateway untuk pesanan WhatsApp (status lunas
+        tetap dari konfirmasi gateway). QRIS pending yang masih berlaku dipakai ulang oleh API.
+        """
+        p = self._req("POST", f"/v1/orders/{order_id}/payments", json={"method": "gateway"})
+        return payment_view(p)
 
 
 # Salinan apps/api/seed/01_master.sql (menu & harga dari IG @taichankating) untuk mode mock.
@@ -285,11 +353,18 @@ MOCK_MENUS: list[dict] = [
 class MockBackend:
     """Tiruan API v2 di memori: nomor antrean per tanggal WIB, Idempotency-Key, log WA."""
 
-    def __init__(self, menus: list[dict] | None = None):
+    def __init__(
+        self,
+        menus: list[dict] | None = None,
+        accepts_telegram: bool = False,
+        payments_enabled: bool = True,
+    ):
         self.menus = [dict(m) for m in (menus or MOCK_MENUS)]
         self.orders: dict[str, dict] = {}
         self.by_key: dict[str, str] = {}
         self.wa_log: list[dict] = []
+        self.accepts_telegram = accepts_telegram
+        self.payments_enabled = payments_enabled
 
     def list_menus(self) -> list[dict]:
         return self.menus
@@ -306,7 +381,10 @@ class MockBackend:
         if idempotency_key in self.by_key:
             o = self.orders[self.by_key[idempotency_key]]
             return {"id": o["id"], "queueNumber": o["queueNumber"], "totalPrice": o["totalPrice"]}
-        body = build_order_body(draft, source, customer_name, customer_wa)
+        api_source = resolve_source(source, self.accepts_telegram)
+        if api_source == "whatsapp" and not (customer_wa and WA_PHONE.match(customer_wa)):
+            raise BackendError(422, "WHATSAPP_REQUIRED", "Nomor WhatsApp wajib diisi (62...)")
+        body = build_order_body(draft, api_source, customer_name, customer_wa, channel=source)
         by_id = {m["id"]: m for m in self.menus}
         missing = [i["menuId"] for i in body["items"] if i["menuId"] not in by_id]
         if missing:
@@ -320,6 +398,7 @@ class MockBackend:
             "queueNumber": queue,
             "status": "queued",
             "body": body,
+            "payments": [],
             "totalPrice": sum(by_id[i["menuId"]]["price"] * i["quantity"] for i in body["items"]),
         }
         self.orders[order["id"]] = order
@@ -348,12 +427,62 @@ class MockBackend:
     def log_message(self, entry: dict) -> None:
         self.wa_log.append(entry)
 
+    def needs_wa_number(self, source: str) -> bool:
+        return resolve_source(source, self.accepts_telegram) == "whatsapp"
+
+    def _order(self, order_id: str) -> dict:
+        order = self.orders.get(order_id)
+        if order is None:
+            raise BackendError(404, "NOT_FOUND", "Pesanan tidak ditemukan")
+        return order
+
+    def get_order(self, order_id: str) -> dict:
+        o = self._order(order_id)
+        return {
+            "id": o["id"],
+            "queueNumber": o["queueNumber"],
+            "status": o["status"],
+            "totalPrice": o["totalPrice"],
+            "payments": [dict(p) for p in o["payments"]],
+        }
+
+    def start_payment(self, order_id: str) -> dict | None:
+        """Tiru gateway mock API (`MOCK-QRIS|ref|nominal`), pakai ulang QRIS yang masih pending."""
+        if not self.payments_enabled:
+            return None
+        o = self._order(order_id)
+        for p in o["payments"]:
+            if p["method"] == "gateway" and p["status"] == "pending":
+                return dict(p)
+        expires = datetime.now(UTC) + timedelta(minutes=15)
+        p = {
+            "id": str(uuid.uuid4()),
+            "method": "gateway",
+            "status": "pending",
+            "amount": o["totalPrice"],
+            "paymentUrl": None,
+            "qrContent": f"MOCK-QRIS|{o['id']}|{o['totalPrice']}",
+            "expiresAt": expires.isoformat().replace("+00:00", "Z"),
+        }
+        o["payments"].append(p)
+        return dict(p)
+
+    def mark_paid(self, order_id: str) -> None:
+        """Hanya untuk demo/test: simulasi pembeli membayar QRIS."""
+        for p in self._order(order_id)["payments"]:
+            if p["status"] == "pending":
+                p["status"] = "paid"
+
 
 def build_backend(
-    mode: str, api_url: str, api_key: str, timeout_s: float, accepts_telegram: bool = False
+    mode: str,
+    api_url: str,
+    api_key: str,
+    timeout_s: float,
+    accepts_telegram: bool = False,
 ) -> Backend:
     if mode == "http":
         if not api_key:
             log.error("BACKEND_MODE=http tapi SERVICE_API_KEY kosong: POST /v1/orders akan 401")
         return HttpBackend(api_url, api_key, timeout_s, accepts_telegram=accepts_telegram)
-    return MockBackend()
+    return MockBackend(accepts_telegram=accepts_telegram)

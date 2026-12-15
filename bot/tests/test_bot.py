@@ -5,11 +5,13 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
+from app import replies as R
 from app.ai_client import AIError
 from app.backend import BackendError, MockBackend
 from app.config import Settings
 from app.conversation import Conversation
 from app.main import create_app
+from app.replies import AskPhone, Image
 from app.whatsapp import customer_label, parse_messages, verify_signature
 
 
@@ -406,17 +408,138 @@ def test_webhook_logs_inbound_and_outbound_to_api():
     assert "Taichan Crispy" in outbound["body"]
 
 
-def test_telegram_order_in_http_mode_gets_clear_message():
-    class NeedsWa(MockBackend):
-        def create_order(self, draft, **kw):
-            if not kw["customer_wa"]:
-                raise BackendError(422, "WHATSAPP_REQUIRED", "Silakan pesan lewat WhatsApp")
-            return super().create_order(draft, **kw)
-
-    c = convo(FakeAI(extract=CRISPY_BUNGKUS), NeedsWa())
+def test_telegram_asks_phone_then_orders_as_whatsapp():
+    backend = MockBackend()  # API belum menerima source=telegram
+    c = convo(FakeAI(extract=CRISPY_BUNGKUS), backend)
     c.handle("tg:99", "telegram", "crispy 2", "TG ••99")
-    out = "\n".join(c.handle("tg:99", "telegram", "ya", "TG ••99"))
-    assert "Silakan pesan lewat WhatsApp" in out
+    [ask] = c.handle("tg:99", "telegram", "ya", "TG ••99")
+    assert isinstance(ask, AskPhone) and "nomor WhatsApp" in ask.text
+    assert backend.orders == {}
+    [bad] = c.handle("tg:99", "telegram", "besok aja", "TG ••99")
+    assert isinstance(bad, AskPhone) and "belum valid" in bad.text
+    out = c.handle("tg:99", "telegram", "0812-3456-8111", "TG ••99")
+    assert "Pesanan diterima" in out[0]
+    body = next(iter(backend.orders.values()))["body"]
+    assert body["source"] == "whatsapp" and body["customerWa"] == "6281234568111"
+    assert body["notes"].startswith("[via Telegram]")
+    # Nomor diingat untuk pesanan berikutnya di chat yang sama.
+    c.handle("tg:99", "telegram", "crispy 2", "TG ••99")
+    assert "Pesanan diterima" in c.handle("tg:99", "telegram", "ya", "TG ••99")[0]
+
+
+def test_telegram_phone_step_can_be_cancelled():
+    backend = MockBackend()
+    c = convo(FakeAI(extract=CRISPY_BUNGKUS), backend)
+    c.handle("tg:99", "telegram", "crispy 2", "TG ••99")
+    c.handle("tg:99", "telegram", "ya", "TG ••99")
+    assert c.handle("tg:99", "telegram", "batal", "TG ••99") == [R.CANCELLED]
+    assert backend.orders == {}
+
+
+def test_telegram_contact_only_from_sender():
+    from app.telegram import parse_update
+
+    own = {"update_id": 1, "message": {"chat": {"id": 5}, "from": {"id": 5},
+           "contact": {"phone_number": "+6281234568111", "user_id": 5}}}  # fmt: skip
+    other = {"update_id": 2, "message": {"chat": {"id": 5}, "from": {"id": 5},
+             "contact": {"phone_number": "+6289999999999", "user_id": 77}}}  # fmt: skip
+    assert parse_update(own).contact_phone == "+6281234568111"
+    assert parse_update(other).contact_phone is None
+
+
+def qris_convo(backend, mode="qris"):
+    return Conversation(
+        ai=FakeAI(extract=CRISPY_BUNGKUS),
+        backend=backend,
+        web_url="https://web.test",
+        payment_mode=mode,
+    )
+
+
+def test_qris_mode_sends_qr_image_after_order():
+    backend = MockBackend()
+    c = qris_convo(backend)
+    say(c, "crispy 2")
+    text, image = c.handle("wa:6281234568111", "whatsapp", "ya", "WA", "6281234568111")
+    assert "Pesanan diterima" in text
+    assert isinstance(image, Image) and image.png.startswith(b"\x89PNG")
+    assert "Rp56.000" in image.caption and "WIB" in image.caption
+    # "bayar" memakai ulang QRIS yang sama (tidak membuat pembayaran baru).
+    [again] = c.handle("wa:6281234568111", "whatsapp", "bayar", "WA", "6281234568111")
+    assert isinstance(again, Image)
+    order = next(iter(backend.orders.values()))
+    assert len(order["payments"]) == 1
+    backend.mark_paid(order["id"])
+    assert "lunas" in say(c, "bayar")
+
+
+def test_kasir_mode_shows_qris_made_by_cashier():
+    backend = MockBackend()
+    c = qris_convo(backend, mode="kasir")
+    say(c, "crispy 2")
+    assert "bayar di kasir" in say(c, "ya")
+    assert "bayar di kasir" in say(c, "bayar")  # kasir belum membuat QRIS
+    order_id = next(iter(backend.orders))
+    backend.start_payment(order_id)  # kasir membuat QRIS dari dasbor
+    [image] = c.handle("wa:6281234568111", "whatsapp", "bayar", "WA", "6281234568111")
+    assert isinstance(image, Image)
+
+
+def test_qris_failure_still_confirms_order():
+    class PayDown(MockBackend):
+        def start_payment(self, order_id):
+            raise BackendError(503, "PAYMENT_GATEWAY_DOWN", "Gateway gangguan")
+
+    c = qris_convo(PayDown())
+    say(c, "crispy 2")
+    out = say(c, "ya")
+    assert "Pesanan diterima" in out and "QRIS belum bisa dibuat" in out
+
+
+def test_bayar_without_order():
+    assert "belum punya pesanan" in say(convo(FakeAI()), "bayar")
+
+
+def test_whatsapp_image_is_uploaded_then_sent():
+    import httpx
+
+    from app.whatsapp import WhatsAppSender
+
+    calls = []
+
+    def handler(req):
+        calls.append(req)
+        if req.url.path.endswith("/media"):
+            return httpx.Response(200, json={"id": "media-1"})
+        return httpx.Response(200, json={"messages": [{"id": "wamid.img"}]})
+
+    sender = WhatsAppSender(
+        "tok", "PNID", client=httpx.Client(transport=httpx.MockTransport(handler))
+    )
+    assert sender.send("6281234568111", Image(b"\x89PNG...", "Scan QRIS")) == "wamid.img"
+    assert calls[0].url.path == "/v27.0/PNID/media" and b"image/png" in calls[0].content
+    sent = json.loads(calls[1].content)
+    assert sent["type"] == "image" and sent["image"] == {"id": "media-1", "caption": "Scan QRIS"}
+
+
+def test_telegram_sends_photo_and_contact_keyboard():
+    import httpx
+
+    from app.telegram import TelegramSender
+
+    calls = []
+
+    def handler(req):
+        calls.append(req)
+        return httpx.Response(200, json={"ok": True})
+
+    tg = TelegramSender("T", client=httpx.Client(transport=httpx.MockTransport(handler)))
+    tg.send(5, AskPhone("kirim nomor"))
+    ask = json.loads(calls[0].content)
+    assert ask["reply_markup"]["keyboard"][0][0]["request_contact"] is True
+    tg.send(5, Image(b"\x89PNG", "*Scan* QRIS"))
+    assert calls[1].url.path.endswith("/sendPhoto")
+    assert b'name="photo"' in calls[1].content and b"remove_keyboard" in calls[1].content
 
 
 def test_wrong_api_key_keeps_draft_and_hides_raw_error():
@@ -438,7 +561,7 @@ def test_wrong_api_key_keeps_draft_and_hides_raw_error():
 
 
 def test_source_is_passed_to_backend():
-    backend = MockBackend()
+    backend = MockBackend(accepts_telegram=True)
     c = convo(FakeAI(extract=CRISPY_BUNGKUS), backend)
     c.handle("tg:99", "telegram", "crispy 2", "TG ••99")
     c.handle("tg:99", "telegram", "ya", "TG ••99")

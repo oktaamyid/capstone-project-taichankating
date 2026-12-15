@@ -1,4 +1,35 @@
-"""Template balasan bot (Bahasa Indonesia). Format *tebal* ala WhatsApp."""
+"""Template balasan bot (Bahasa Indonesia). Format *tebal* ala WhatsApp.
+
+Balasan biasanya `str`. Dua bentuk lain dikirim berbeda oleh tiap kanal:
+- `Image`: gambar PNG + caption (QRIS pembayaran).
+- `AskPhone`: minta nomor WA; Telegram menampilkan tombol "Bagikan nomor".
+"""
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Image:
+    png: bytes
+    caption: str
+
+
+@dataclass(frozen=True)
+class AskPhone:
+    text: str
+
+
+Reply = str | Image | AskPhone
+
+
+def text_of(reply: Reply) -> str:
+    """Teks untuk log / kanal yang hanya bisa teks."""
+    if isinstance(reply, Image):
+        return f"[gambar QRIS] {reply.caption}"
+    if isinstance(reply, AskPhone):
+        return reply.text
+    return reply
+
 
 ORDER_TYPE_LABEL = {
     "makan_di_tempat": "Makan di tempat",
@@ -24,7 +55,8 @@ HELP = (
     "Contoh pesan:\n"
     "• _taichan crispy 2 pedas, es teh 2, bungkus_\n"
     "• _menu_ untuk lihat menu & harga\n"
-    "• _cek antrean_ untuk lihat posisi pesananmu"
+    "• _cek antrean_ untuk lihat posisi pesananmu\n"
+    "• _bayar_ untuk minta QRIS pesanan terakhir"
 )
 
 GREETING = "Halo kak, selamat datang di *Taichan Kating*! 🍢\nMau pesan apa hari ini?\n\n" + HELP
@@ -64,6 +96,24 @@ NON_TEXT = "Maaf kak, untuk sekarang aku hanya bisa membaca pesan teks ya."
 CANCELLED = "Oke kak, pesanan dibatalkan. Kalau mau pesan lagi tinggal ketik menunya ya."
 
 NO_ORDER_YET = "Kakak belum punya pesanan lewat chat ini hari ini. Mau pesan apa? 😊"
+
+ASK_PHONE = (
+    "Satu langkah lagi kak: kirim *nomor WhatsApp* kakak (contoh 0812xxxxxxx) supaya pesanan bisa "
+    "dicatat dan kasir bisa menghubungi kalau perlu. Di Telegram bisa juga tekan tombol "
+    "*Bagikan nomor* di bawah. Ketik *BATAL* untuk membatalkan."
+)
+
+BAD_PHONE = (
+    "Nomornya belum valid kak. Kirim nomor WhatsApp Indonesia, contoh *0812xxxxxxx* atau "
+    "*62812xxxxxxx*, atau ketik *BATAL*."
+)
+
+PAY_AT_CASHIER = "Pembayaran: bayar di kasir saat ambil (tunai atau QRIS)."
+
+PAY_DOWN = (
+    "QRIS belum bisa dibuat sekarang kak. Bisa bayar di kasir saat ambil, atau ketik *bayar* "
+    "beberapa saat lagi."
+)
 
 CONFIRM_HINT = "Balas *YA* untuk pesan, atau *BATAL* untuk membatalkan."
 

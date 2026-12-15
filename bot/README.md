@@ -9,7 +9,9 @@ WhatsApp / Telegram ─► bot (webhook) ─► ai/ POST /v1/intent
                                        └► ai/ POST /v1/extract-order (Gemini + cadangan aturan)
                          │
                          └► API utama (x-api-key): GET /v1/menus, POST /v1/orders (Idempotency-Key),
-                            GET /v1/queue/orders/{id}, POST /v1/wa/messages (log + intent)
+                            GET /v1/queue/orders/{id}, POST /v1/wa/messages (log + intent),
+                            GET /v1/orders/{id} (payments[] → QRIS)
+                         └► API utama (akun kasir bot, opsional): POST /v1/orders/{id}/payments
                             (BACKEND_MODE=mock: tiruan di memori, belum butuh API/DB)
 ```
 
@@ -23,6 +25,7 @@ WhatsApp / Telegram ─► bot (webhook) ─► ai/ POST /v1/intent
 | Pesanan (`crispy 2 pedes, es teh 2, bungkus`) | Ringkasan item, level pedas, jenis pesanan, perkiraan total, minta balas **YA** / **BATAL**          |
 | `YA`                                          | `POST /v1/orders` (`source: whatsapp`), balas nomor antrean, kode, total, link `/antrean?order=<id>` |
 | `cek antrean`                                 | Status + jumlah pesanan di depan (`GET /v1/queue/{id}`)                                              |
+| `bayar`                                       | Gambar QRIS pesanan terakhir, atau "sudah lunas" / "bayar di kasir"                                  |
 | Menu tidak ada (`bakso urat`)                 | "Maaf, _bakso urat_ tidak ada di menu kami"                                                          |
 | Di luar konteks                               | Ditolak dengan sopan (intent `di_luar_konteks` **atau** Gemini `outOfScope`)                         |
 | Gambar/stiker/voice note                      | "Hanya bisa membaca pesan teks"                                                                      |
@@ -86,6 +89,8 @@ Lihat [`.env.example`](.env.example). Semua token/secret hanya di `.env` lokal a
 | `API_URL`                           | `http://localhost:3000` | API utama                                                                        |
 | `BACKEND_MODE`                      | `mock`                  | `mock` (memori) atau `http` (API utama, integrasi T35)                           |
 | `SERVICE_API_KEY`                   |                         | Sama dengan `SERVICE_API_KEY` API utama (header `x-api-key`), wajib untuk `http` |
+| `BOT_PAYMENT`                       | `kasir`                 | `kasir` = bayar di kasir; `qris` = bot kirim gambar QRIS setelah pesanan dibuat  |
+| `API_ACCEPTS_TELEGRAM`              | `0`                     | `1` setelah API menerima `source: telegram`                                      |
 | `WA_LOG`                            | `1`                     | `0` = jangan catat pesan ke `POST /v1/wa/messages`                               |
 | `WEB_URL`                           | `http://localhost:4321` | Untuk link cek antrean                                                           |
 | `AI_TIMEOUT_S`                      | `20`                    | Timeout ke `ai/`, harus > `GEMINI_TIMEOUT_S`                                     |
@@ -109,9 +114,17 @@ Lihat [`.env.example`](.env.example). Semua token/secret hanya di `.env` lokal a
 
 Menjalankan API lokal **tanpa Docker**: API hanya butuh PostgreSQL (versi 16/17). Pakai Postgres yang di-install biasa (Windows: installer EDB dari postgresql.org) atau database gratis Supabase/Neon, isi `DATABASE_URL` di `.env` root, lalu `bun run db:migrate && bun run db:seed -- --master-only && bun run dev`. Isi `SERVICE_API_KEY` yang sama di `.env` root (API) dan `bot/.env`.
 
+### Pembayaran QRIS
+
+Pesanan dari bot langsung dapat nomor antrean, tapi **belum punya baris pembayaran** (`payments: []`). Dua alur:
+
+1. **Bot membuat QRIS** (`BOT_PAYMENT=qris`): setelah YA, bot memanggil `POST /v1/orders/{id}/payments` `{"method": "gateway"}` dengan `x-api-key` (API hanya mengizinkan `gateway` untuk pesanan WhatsApp; lunas tetap dari konfirmasi gateway), lalu `GET /v1/orders/{id}` dan mengirim `payments[].qrContent` sebagai **gambar QR PNG** (WhatsApp: upload `POST /{phone-number-id}/media` lalu kirim `image`; Telegram: `sendPhoto`). `paymentUrl` ikut di caption kalau ada.
+2. **Kasir yang membuat QRIS** dari dasbor (`BOT_PAYMENT=kasir`, default): pembeli ketik `bayar`, bot membaca `GET /v1/orders/{id}` dan mengirim QRIS yang masih berlaku.
+
+QRIS yang masih pending dipakai ulang (API juga idempoten), pesanan lunas/batal tidak dibuatkan QRIS lagi. Diuji ke API sungguhan (`tests/test_integration_api.py`, gateway `mock` + `POST /v1/payments/mock/{ref}/pay`).
+
 Belum bisa / perlu keputusan tim:
 
-- **Link bayar:** bot belum bisa membuat link bayar karena `POST /v1/orders/{id}/payments` hanya untuk owner/kasir. Hook `Conversation.payment_link` sudah ada; butuh akses bot (`service`) ke pembayaran `gateway` atau endpoint khusus dari Irfan.
-- **Telegram:** API v2 saat ini hanya menerima `source: whatsapp` + `customerWa` (62…). Bot meneruskan `source` sesuai kanal; di mode `http` pesanan Telegram ditolak dengan pesan yang jelas sampai API mengizinkan `source: telegram`, lalu set `API_ACCEPTS_TELEGRAM=1`. Dengan `BACKEND_MODE=mock` Telegram tetap bisa dipakai untuk demo.
+- **Telegram belum punya `source` sendiri:** sesuai saran backend, bot meminta nomor WA pembeli (ketik `0812...` atau tombol **Bagikan nomor** Telegram, hanya nomor milik pengirim), lalu mengirim pesanan sebagai `source: whatsapp` + `customerWa` dengan catatan `[via Telegram]`. Akibatnya laporan per kanal menghitungnya sebagai WhatsApp. Setelah API menerima `source: telegram`, set `API_ACCEPTS_TELEGRAM=1`.
 - State percakapan (draf, pesanan terakhir) masih di memori bot dan hilang saat restart.
 - Deploy (Render, Docker: `bot/Dockerfile`).

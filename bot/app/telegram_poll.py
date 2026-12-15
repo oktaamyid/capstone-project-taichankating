@@ -18,7 +18,7 @@ def main() -> None:
     if not s.tg_bot_token:
         raise SystemExit("TG_BOT_TOKEN belum diisi")
     sender = TelegramSender(s.tg_bot_token)
-    on_update = create_app(s, tg_send=sender.send_text).state.on_telegram_update
+    on_update = create_app(s, tg_send=sender.send).state.on_telegram_update
     offset = 0
     log.info("Polling Telegram dimulai. Ctrl+C untuk berhenti.")
     while True:

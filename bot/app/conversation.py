@@ -4,9 +4,15 @@ Alur (docs/api-contract.md#bot-telegram--whatsapp-t35):
 1. Pesan masuk -> `POST /v1/intent` (model intent tim).
 2. `di_luar_konteks` -> tolak dengan sopan. Intent info (menu/harga/jam/antrean) -> jawab template.
 3. `pesan` -> `POST /v1/extract-order` (Gemini + cadangan aturan) -> ringkasan + total perkiraan.
-4. Pembeli balas YA -> `POST /v1/orders` (source = kanal) -> nomor antrean + link cek antrean.
+4. Pembeli balas YA -> `POST /v1/orders` -> nomor antrean + link cek antrean.
+   Telegram (selama API belum menerima source=telegram): bot minta nomor WA dulu, lalu pesanan
+   dikirim sebagai source=whatsapp + customerWa dengan catatan "[via Telegram]".
+5. Pembayaran (BOT_PAYMENT): `kasir` = bayar di kasir; `qris` = bot membuat QRIS online
+   (`POST /v1/orders/{id}/payments` method=gateway, x-api-key), lalu `GET /v1/orders/{id}`
+   -> `payments[].qrContent` -> dikirim sebagai gambar QR.
+   Ketik _bayar_ kapan saja untuk menampilkan QRIS pesanan terakhir (juga QRIS yang dibuat kasir).
 
-State per chat disimpan di memori (cukup untuk MVP/demo). Penyimpanan riwayat ke DB = T35.
+State per chat disimpan di memori (cukup untuk MVP/demo).
 """
 
 from __future__ import annotations
@@ -16,12 +22,13 @@ import re
 import threading
 import time
 import uuid
-from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 
 from . import replies as R
 from .ai_client import AI, AIError
-from .backend import Backend, BackendError
+from .backend import Backend, BackendError, normalize_wa
+from .qr import qr_png
 
 log = logging.getLogger(__name__)
 
@@ -60,6 +67,8 @@ NO = {
     "batalkan",
 }
 INFO_INTENTS = {"tanya_menu", "tanya_harga"}
+PAY_WORDS = {"bayar", "qris", "link bayar", "cek bayar", "cek pembayaran", "pembayaran", "/bayar"}
+WIB = timedelta(hours=7)
 # Status pesanan API v2 (diturunkan dari kolom tahapan).
 STATUS_TEXT = {
     "awaiting_payment": "menunggu pembayaran",
@@ -75,7 +84,7 @@ STATUS_TEXT = {
 class Turn:
     """Hasil satu pesan: balasan + info untuk log WA, disalin saat lock chat masih dipegang."""
 
-    replies: list[str]
+    replies: list[R.Reply]
     intent: str | None = None
     confidence: float | None = None
     created_order_id: str | None = None
@@ -92,6 +101,7 @@ class ChatState:
     last_confidence: float | None = None
     last_created_order_id: str | None = None
     customer_wa: str | None = None  # nomor WA pengirim (62...), wajib untuk POST /v1/orders
+    awaiting_phone: bool = False  # draf menunggu nomor WA (Telegram)
     # Satu pesan per chat diproses berurutan: "ya" dua kali cepat tidak membuat pesanan dobel.
     lock: threading.Lock = field(default_factory=threading.Lock)
 
@@ -100,6 +110,7 @@ class ChatState:
 
     def clear_pending(self) -> None:
         self.pending, self.pending_at, self.draft_id = None, 0.0, None
+        self.awaiting_phone = False
 
 
 @dataclass
@@ -107,8 +118,8 @@ class Conversation:
     ai: AI
     backend: Backend
     web_url: str
-    # Hook link bayar sandbox (T35, Midtrans/Xendit). None = belum ada.
-    payment_link: Callable[[dict], str | None] = lambda order: None
+    # kasir = bayar di kasir; qris = bot membuat QRIS online setelah pesanan dibuat.
+    payment_mode: str = "kasir"
     # Draf yang tidak dikonfirmasi dalam waktu ini dianggap batal (default 20 menit).
     pending_ttl_s: float = 20 * 60
     _states: dict[str, ChatState] = field(default_factory=dict)
@@ -126,7 +137,7 @@ class Conversation:
         text: str,
         customer_label: str,
         customer_wa: str | None = None,
-    ) -> list[str]:
+    ) -> list[R.Reply]:
         return self.handle_turn(chat_key, source, text, customer_label, customer_wa).replies
 
     def handle_turn(
@@ -140,11 +151,12 @@ class Conversation:
         st = self.state(chat_key)
         with st.lock:
             st.last_intent = st.last_confidence = st.last_created_order_id = None
-            st.customer_wa = customer_wa
+            if customer_wa:  # WhatsApp: nomor pengirim. Telegram: nomor yang diberikan pembeli.
+                st.customer_wa = customer_wa
             replies = self._handle(st, source, text, customer_label)
             return Turn(replies, st.last_intent, st.last_confidence, st.last_created_order_id)
 
-    def _handle(self, st: ChatState, source: str, text: str, customer_label: str) -> list[str]:
+    def _handle(self, st: ChatState, source: str, text: str, customer_label: str) -> list[R.Reply]:
         norm = _norm(text)
         if not norm:
             return [R.NOT_UNDERSTOOD]
@@ -153,6 +165,16 @@ class Conversation:
         if st.pending is not None and time.monotonic() - st.pending_at > self.pending_ttl_s:
             st.clear_pending()
             expired = True
+
+        if st.pending is not None and st.awaiting_phone:
+            if norm in NO:
+                st.clear_pending()
+                return [R.CANCELLED]
+            phone = normalize_wa(text)
+            if phone is None:
+                return [R.AskPhone(R.BAD_PHONE)]
+            st.customer_wa, st.awaiting_phone = phone, False
+            return self._confirm(st, source, customer_label)
 
         if st.pending is not None:
             if norm in YES:
@@ -169,6 +191,10 @@ class Conversation:
             return [self._menu_text()]
         if norm in {"antrean", "antrian", "cek antrean", "cek antrian", "status"}:
             return [self._queue_text(st)]
+        if norm in PAY_WORDS:
+            if not st.last_order_id:
+                return [R.NO_ORDER_YET]
+            return self._payment(st.last_order_id, create=self.payment_mode == "qris")
         if norm in {"help", "bantuan", "/start", "start"}:
             return [R.GREETING]
 
@@ -220,7 +246,7 @@ class Conversation:
             f"Pesanan *#{t['queueNumber']}* {status}.{ahead}\nPantau: {self._ticket_url(t['id'])}"
         )
 
-    def _extract(self, st: ChatState, text: str) -> list[str]:
+    def _extract(self, st: ChatState, text: str) -> list[R.Reply]:
         try:
             menus = self._menus()
         except BackendError as exc:
@@ -246,8 +272,11 @@ class Conversation:
             summary += "\n\n" + _unmatched_text(unmatched)
         return [summary + "\n\n" + R.CONFIRM_HINT]
 
-    def _confirm(self, st: ChatState, source: str, customer_label: str) -> list[str]:
+    def _confirm(self, st: ChatState, source: str, customer_label: str) -> list[R.Reply]:
         draft = st.pending or {}
+        if not st.customer_wa and self.backend.needs_wa_number(source):
+            st.awaiting_phone = True
+            return [R.AskPhone(R.ASK_PHONE)]
         try:
             # draft_id tetap sama selama draf belum selesai, jadi "YA" ulang setelah timeout
             # mengembalikan pesanan yang sama (Idempotency-Key), bukan pesanan baru.
@@ -277,17 +306,80 @@ class Conversation:
             f"Total: *{R.rupiah(order['totalPrice'])}*",
             f"Pantau antrean: {self._ticket_url(order['id'])}",
         ]
-        link = self.payment_link(order)
-        lines.append(
-            f"Link bayar (mode uji coba): {link}"
-            if link
-            else "Pembayaran: bayar di kasir saat ambil."
-        )
         lines.append("Ketik _cek antrean_ kapan saja untuk lihat posisi pesanan.")
-        return ["\n".join(lines)]
+        if self.payment_mode != "qris":
+            return ["\n".join(lines[:-1] + [R.PAY_AT_CASHIER, lines[-1]])]
+        return ["\n".join(lines), *self._payment(order["id"], create=True)]
+
+    def _payment(self, order_id: str, *, create: bool) -> list[R.Reply]:
+        """QRIS pesanan: baca detail pesanan, buat QRIS (method=gateway) kalau perlu.
+
+        Detail pesanan juga menampilkan QRIS yang dibuat kasir dari dasbor (alur "kasir").
+        Detail dibaca dulu supaya pesanan yang sudah lunas/batal tidak memicu 409 dari API.
+        """
+        try:
+            detail = self.backend.get_order(order_id)
+            if create and _needs_qris(detail):
+                self.backend.start_payment(order_id)
+                detail = self.backend.get_order(order_id)
+        except BackendError as exc:
+            log.warning("QRIS gagal (%s %s): %s", exc.status, exc.code, exc.message)
+            return [R.PAY_DOWN]
+        if detail.get("status") == "cancelled":
+            return ["Pesanan ini sudah dibatalkan kak, jadi tidak perlu dibayar."]
+        if _is_paid(detail):
+            return [f"Pesanan *#{detail['queueNumber']}* sudah *lunas* ✅ Terima kasih kak!"]
+        qris = _usable_qris(detail["payments"])
+        if qris is None:
+            return [R.PAY_AT_CASHIER]
+        caption = [f"Scan QRIS ini untuk bayar *{R.rupiah(qris['amount'])}*."]
+        if until := _wib_time(qris.get("expiresAt")):
+            caption.append(f"Berlaku sampai {until} WIB.")
+        if qris.get("paymentUrl"):
+            caption.append(f"Atau bayar lewat link: {qris['paymentUrl']}")
+        caption.append("Ketik _bayar_ untuk cek status / minta QRIS baru.")
+        return [R.Image(qr_png(qris["qrContent"]), "\n".join(caption))]
 
     def _ticket_url(self, order_id: str) -> str:
         return f"{self.web_url.rstrip('/')}/antrean?order={order_id}"
+
+
+def _parse_time(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def _is_paid(detail: dict) -> bool:
+    return any(p.get("status") == "paid" for p in detail["payments"])
+
+
+def _needs_qris(detail: dict) -> bool:
+    return (
+        detail.get("status") != "cancelled"
+        and not _is_paid(detail)
+        and _usable_qris(detail["payments"]) is None
+    )
+
+
+def _usable_qris(payments: list[dict]) -> dict | None:
+    """QRIS gateway terbaru yang masih pending, punya qrContent, dan belum kedaluwarsa."""
+    now = datetime.now(UTC)
+    for p in reversed(payments):
+        if p.get("method") != "gateway" or p.get("status") != "pending" or not p.get("qrContent"):
+            continue
+        exp = _parse_time(p.get("expiresAt"))
+        if exp is None or exp > now:
+            return p
+    return None
+
+
+def _wib_time(value: str | None) -> str | None:
+    t = _parse_time(value)
+    return (t.astimezone(UTC) + WIB).strftime("%H.%M") if t else None
 
 
 def _norm(text: str) -> str:

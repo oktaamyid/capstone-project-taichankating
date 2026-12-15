@@ -287,23 +287,23 @@ def test_transient_errors_keep_draft(status):
     assert c.state("wa:6281234568111").pending is not None
 
 
-def test_payment_link_hook_is_shown_when_available():
+def test_qris_mode_sends_qr_instead_of_cashier_hint():
     c = Conversation(
         ai=FakeAI(extract=CRISPY_BUNGKUS),
         backend=MockBackend(),
         web_url="https://web.test",
-        payment_link=lambda order: f"https://pay.test/{order['id']}",
+        payment_mode="qris",
     )
     say(c, "crispy 2")
-    out = say(c, "ya")
-    assert "Link bayar (mode uji coba): https://pay.test/" in out
-    assert "bayar di kasir" not in out
+    out = c.handle("wa:6281234568111", "whatsapp", "ya", "WA ••8111", "6281234568111")
+    assert isinstance(out[-1], R.Image)
+    assert "bayar di kasir" not in out[0]
 
 
 def test_default_tells_buyer_to_pay_at_cashier():
     c = convo(FakeAI(extract=CRISPY_BUNGKUS))
     say(c, "crispy 2")
-    assert "Pembayaran: bayar di kasir saat ambil." in say(c, "ya")
+    assert R.PAY_AT_CASHIER in say(c, "ya")
 
 
 def test_chats_are_isolated():

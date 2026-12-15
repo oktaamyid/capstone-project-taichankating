@@ -20,6 +20,8 @@ from typing import Any
 
 import httpx
 
+from .replies import AskPhone, Image, Reply
+
 log = logging.getLogger(__name__)
 
 
@@ -85,20 +87,47 @@ class WhatsAppSender:
         version: str = "v27.0",
         client: httpx.Client | None = None,
     ):
-        self._url = f"https://graph.facebook.com/{version}/{phone_number_id}/messages"
+        base = f"https://graph.facebook.com/{version}/{phone_number_id}"
+        self._url = f"{base}/messages"
+        self._media_url = f"{base}/media"
         self._headers = {"Authorization": f"Bearer {token}"}
         self._http = client or httpx.Client(timeout=10)
 
+    def send(self, to: str, reply: Reply) -> str | None:
+        if isinstance(reply, Image):
+            return self.send_image(to, reply.png, reply.caption)
+        if isinstance(reply, AskPhone):
+            return self.send_text(to, reply.text)
+        return self.send_text(to, reply)
+
     def send_text(self, to: str, body: str) -> str | None:
         """Kirim teks; kembalikan id pesan dari Meta (wamid.*) untuk log, atau None kalau gagal."""
-        payload = {
-            "messaging_product": "whatsapp",
-            "recipient_type": "individual",
-            "to": to,
-            "type": "text",
-            "text": {"preview_url": False, "body": body[:4096]},
-        }
-        res = self._http.post(self._url, headers=self._headers, json=payload)
+        return self._post_message(
+            to, {"type": "text", "text": {"preview_url": False, "body": body[:4096]}}
+        )
+
+    def send_image(self, to: str, png: bytes, caption: str) -> str | None:
+        """Upload PNG ke Media API (`POST /{phone-number-id}/media`), lalu kirim pakai media id."""
+        res = self._http.post(
+            self._media_url,
+            headers=self._headers,
+            data={"messaging_product": "whatsapp", "type": "image/png"},
+            files={"file": ("qris.png", png, "image/png")},
+        )
+        try:
+            media_id = res.json()["id"] if res.status_code < 400 else None
+        except (ValueError, KeyError, TypeError):
+            media_id = None
+        if not media_id:
+            log.error("Upload gambar WhatsApp gagal %s: %s", res.status_code, res.text[:300])
+            return self.send_text(to, caption)  # minimal pembeli tetap dapat info bayar
+        return self._post_message(
+            to, {"type": "image", "image": {"id": media_id, "caption": caption[:1024]}}
+        )
+
+    def _post_message(self, to: str, content: dict) -> str | None:
+        payload = {"messaging_product": "whatsapp", "recipient_type": "individual", "to": to}
+        res = self._http.post(self._url, headers=self._headers, json=payload | content)
         if res.status_code >= 400:
             # Error umum nomor uji: 131030 (nomor penerima belum didaftarkan di dashboard),
             # 190 (token kedaluwarsa, token sementara hanya 24 jam).
@@ -113,7 +142,7 @@ class WhatsAppSender:
 def handle_payload(
     payload: dict,
     handle: Callable[[IncomingMessage], Any],
-    send: Callable[[str, str], str | None],
+    send: Callable[[str, Reply], str | None],
     dedupe: Dedupe,
     after: Callable[[IncomingMessage, Any, list[str | None]], None] | None = None,
 ) -> None:
