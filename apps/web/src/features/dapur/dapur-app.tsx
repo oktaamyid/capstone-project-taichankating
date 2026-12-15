@@ -26,21 +26,22 @@ export function DapurApp() {
 
   const orders = useQuery({
     queryKey: ['orders', date],
-    queryFn: () =>
-      unwrap(
-        api.GET('/v1/orders', {
-          params: {
-            query: {
-              date,
-              limit: 100,
-            },
-          },
-        }),
-      ),
+    // Semua halaman: filter & hitungan per status dihitung di sini, jadi tidak boleh terpotong
+    // di hari ramai (> 1 halaman).
+    queryFn: async () => {
+      const all = []
+      for (let page = 1; ; page++) {
+        const res = await unwrap(
+          api.GET('/v1/orders', { params: { query: { date, page, limit: 200 } } }),
+        )
+        all.push(...res.data)
+        if (page >= Number(res.meta.totalPages)) return all
+      }
+    },
     refetchInterval: 20_000,
   })
 
-  const allOrders = orders.data?.data ?? []
+  const allOrders = orders.data ?? []
 
   const counts = useMemo(() => {
     const map: Record<'all' | OrderStatus, number> = {
