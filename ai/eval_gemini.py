@@ -77,14 +77,34 @@ def load_menus() -> list[MenuRef]:
     )
     menus_part = sql.split("INSERT INTO menus")[1].split("ON CONFLICT")[0]
     rows = re.findall(r"\('([0-9a-f-]+)',\s*'([0-9a-f-]+)',\s*'([^']+)',\s*\d+\)", menus_part)
+    # ID mengikuti katalog lama (ds/data/menus.csv, kolom "Harapan" di ORDERS), bukan urutan seed:
+    # seed punya "Teh Tawar" terpisah, jadi urutan baris menggeser semua ID mulai M08.
     return [
         MenuRef(
-            id=f"M{idx:02d}",
+            id=_LEGACY_IDS.get(name.lower(), f"X{idx:02d}"),
             name=name,
             category=_CATEGORY_MAP[cats[cat_id]],  # type: ignore[arg-type]
         )
         for idx, (_mid, cat_id, name) in enumerate(rows, 1)
     ]
+
+
+_LEGACY_IDS = {
+    "taichan original": "M01",
+    "taichan kulit": "M02",
+    "taichan mix": "M03",
+    "taichan crispy": "M04",
+    "taichan telur gulung": "M05",
+    "air mineral": "M06",
+    "teh manis": "M07",
+    "cappucino": "M08",
+    "jeruk": "M09",
+    "nasi": "M10",
+    "lontong": "M11",
+    "mie": "M12",
+    "extra mozarella": "M13",
+    "teh tawar": "M14",
+}
 
 
 def fmt_order(res) -> str:

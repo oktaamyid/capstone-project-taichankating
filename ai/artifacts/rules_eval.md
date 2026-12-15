@@ -1,6 +1,6 @@
 # Uji ekstraksi pesanan & penolakan di luar konteks (T31)
 
-Dijalankan: 2026-12-13 20:47. Gemini: tidak aktif, hanya aturan.
+Dijalankan: 2026-12-15 21:45. Gemini: tidak aktif, hanya aturan.
 
 ## Pertanyaan di luar konteks
 
@@ -27,9 +27,9 @@ Ditolak: **12/12**.
 | - | ----- | ------- | ----- | --------- | ----- |
 | 1 | kak taichan crispy 2 pedes ya, bungkus | M04x2 bungkus | M04x2 pedas (bungkus) | - | rules |
 | 2 | pesan ori 3 sama es teh 3, makan sini | M01x3 M07x3 makan_di_tempat | M01x3 sedang, M07x3 (makan_di_tempat) | - | rules |
-| 3 | mix satu extra pedas sambel dipisah, nasi 1, diambil gojek | M03x1 M10x1 pickup_gojek | M03x1 extra_pedas, M11x1 (pickup_gojek) | - | rules |
-| 4 | telor gulung dua tambah keju ya kak | M05x2 M13x1 | M05x2 sedang, M14x1 (makan_di_tempat) | - | rules |
+| 3 | mix satu extra pedas sambel dipisah, nasi 1, diambil gojek | M03x1 M10x1 pickup_gojek | M03x1 extra_pedas, M10x1 (pickup_gojek) | - | rules |
+| 4 | telor gulung dua tambah keju ya kak | M05x2 M13x1 | M05x2 sedang, M13x1 (makan_di_tempat) | - | rules |
 | 5 | taichan kulit 1 sama bakso urat 1 | M02x1 + unmatched bakso | M02x1 sedang (makan_di_tempat) | bakso urat | rules |
 | 6 | mau es kopi susu 2 | unmatched kopi susu, tanpa order | - | mau es kopi susu 2 | rules |
-| 7 | min pesen original 2 tdk pedas, lontong 2, aqua 1 bks | M01x2 M11x2 M06x1 bungkus | M01x2 tidak_pedas, M12x2, M06x1 (bungkus) | - | rules |
-| 8 | capucino 1 jeruk 1 crispy 1 pedes bgt | M08 M09 M04 extra_pedas | M09x1, M10x1, M04x1 extra_pedas (makan_di_tempat) | - | rules |
+| 7 | min pesen original 2 tdk pedas, lontong 2, aqua 1 bks | M01x2 M11x2 M06x1 bungkus | M01x2 tidak_pedas, M11x2, M06x1 (bungkus) | - | rules |
+| 8 | capucino 1 jeruk 1 crispy 1 pedes bgt | M08 M09 M04 extra_pedas | M08x1, M09x1, M04x1 extra_pedas (makan_di_tempat) | - | rules |

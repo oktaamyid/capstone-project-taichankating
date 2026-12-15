@@ -200,19 +200,28 @@ def _overlaps(span: tuple[int, int], occupied: list[tuple[int, int]]) -> bool:
 
 
 def _extract_unmatched(norm: str, occupied: list[tuple[int, int]]) -> list[str]:
+    """Sisa teks yang bukan menu/jumlah/kata pengisi, satu potongan per item yang tidak dikenal.
+
+    Menu yang cocok, angka, dan kata pengisi ("sama", "dan", ...) memisahkan potongan, jadi
+    "bakso 1 sama kopi susu 1" -> ["bakso", "kopi susu"], bukan ["bakso kopi susu"].
+    """
     chars = list(norm)
     for start, end in occupied:
         for i in range(start, min(end, len(chars))):
-            chars[i] = " "
-    leftover = "".join(chars)
-    tokens = [
-        tok
-        for tok in leftover.split()
-        if tok not in _FILLER_TOKENS and not tok.isdigit() and tok not in NUMBER_WORDS
-    ]
-    if not tokens:
-        return []
-    return [" ".join(tokens)]
+            chars[i] = "|"
+    pieces: list[str] = []
+    for segment in "".join(chars).split("|"):
+        current: list[str] = []
+        for tok in segment.split():
+            if tok in _FILLER_TOKENS or tok.isdigit() or tok in NUMBER_WORDS:
+                if current:
+                    pieces.append(" ".join(current))
+                    current = []
+                continue
+            current.append(tok)
+        if current:
+            pieces.append(" ".join(current))
+    return pieces
 
 
 class RuleOrderExtractor:
@@ -249,12 +258,16 @@ class RuleOrderExtractor:
             after = norm[end:next_start]
 
             qty = 1
+            # Bukan `qty == 1`: "1 lontong 2 aqua" punya angka 1 eksplisit di depan lontong,
+            # jadi angka sesudahnya ("2") milik aqua, bukan lontong.
+            found_before = False
             if m_before := _QTY_BEFORE.search(before):
                 qty_span = (prev_end + m_before.start(1), prev_end + m_before.end(1))
                 if not _overlaps(qty_span, used_spans):
                     qty = _parse_qty(m_before.group(1))
                     used_spans.append(qty_span)
-            if qty == 1:
+                    found_before = True
+            if not found_before:
                 if m_after := _QTY_AFTER.search(after):
                     qty_span = (end + m_after.start(1), end + m_after.end(1))
                     if not _overlaps(qty_span, used_spans):

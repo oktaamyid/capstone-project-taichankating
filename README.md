@@ -219,14 +219,15 @@ AI dan DS memakai Python; lihat [`ai/README.md`](ai/README.md) dan [`ds/README.m
 - **Sumber data & library:** Dataset latih `ai/data/intent_dataset.csv` (210 sampel, 7 kelas seimbang), katalog menu dari `apps/api/seed/01_master.sql` / `GET /v1/menus`, dibangun dengan `FastAPI`, `scikit-learn`, `joblib`, dan `Pydantic`.
 - **Perbandingan model intent (5-fold CV & split 80/20):**
 
-  | Model | CV F1-Macro | Test Accuracy | Test F1-Macro | Latency (ms/sampel) |
-  | --- | ---: | ---: | ---: | ---: |
-  | **TF-IDF + LogisticRegression (dipilih)** | 0.8877 | **0.9762** | **0.9760** | 0.055 |
-  | TF-IDF + CalibratedLinearSVC | **0.8954** | 0.9524 | 0.9495 | 0.158 |
-  | TF-IDF + ComplementNB | 0.8381 | 0.8571 | 0.8485 | **0.030** |
+  | Model                                     | CV F1-Macro | Test Accuracy | Test F1-Macro | Latency (ms/sampel) |
+  | ----------------------------------------- | ----------: | ------------: | ------------: | ------------------: |
+  | **TF-IDF + LogisticRegression (dipilih)** |      0.8877 |    **0.9762** |    **0.9760** |               0.055 |
+  | TF-IDF + CalibratedLinearSVC              |  **0.8954** |        0.9524 |        0.9495 |               0.158 |
+  | TF-IDF + ComplementNB                     |      0.8381 |        0.8571 |        0.8485 |           **0.030** |
 
   Model **TF-IDF + LogisticRegression** dipilih karena F1-macro uji tertinggi dengan latensi rendah dan menghasilkan probabilitas terkalibrasi untuk ambang `di_luar_konteks` (`AI_OOS_THRESHOLD`).
-- **Uji luar konteks:** **12/12** pertanyaan di luar konteks ditolak pada [`ai/artifacts/rules_eval.md`](ai/artifacts/rules_eval.md) serta **11** kasus uji otomatis pada [`ai/tests/test_api.py`](ai/tests/test_api.py) (total **40/40** test `pytest` lulus).
+
+- **Uji luar konteks:** **12/12** pertanyaan di luar konteks ditolak pada [`ai/artifacts/rules_eval.md`](ai/artifacts/rules_eval.md) serta **11** kasus uji otomatis pada [`ai/tests/test_api.py`](ai/tests/test_api.py) (total **41/41** test `pytest` lulus).
 - **Menjalankan layanan AI:**
 
   ```bash

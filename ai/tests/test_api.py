@@ -214,3 +214,24 @@ def test_rule_order_extractor_regression_t41():
         body4 = res4.json()
         assert body4["order"]["items"][0]["menuId"] == "M02"
         assert "bakso urat" in body4["unmatched"]
+
+        # Angka 1 eksplisit di depan item tidak boleh mengambil angka item berikutnya.
+        for text, first, second in [
+            ("1 lontong 2 aqua", "M11", "M06"),
+            ("1 original 2 crispy", "M01", "M04"),
+        ]:
+            res = c.post("/v1/extract-order", json={"text": text, "menus": MENUS})
+            by_id = {i["menuId"]: i["quantity"] for i in res.json()["order"]["items"]}
+            assert by_id == {first: 1, second: 2}, text
+
+
+def test_unmatched_lists_each_unknown_item_separately():
+    reg = load_models()
+    with client(reg) as c:
+        res = c.post(
+            "/v1/extract-order",
+            json={"text": "bakso 1 sama kopi susu 1 original 1", "menus": MENUS},
+        )
+        body = res.json()
+        assert [i["menuId"] for i in body["order"]["items"]] == ["M01"]
+        assert body["unmatched"] == ["bakso", "kopi susu"]
