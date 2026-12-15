@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import logging
 import re
-import threading
 import time
 import uuid
 from dataclasses import dataclass
@@ -222,17 +221,10 @@ class HttpBackend:
         timeout_s: float = 10,
         client: httpx.Client | None = None,
         accepts_telegram: bool = False,
-        cashier_username: str = "",
-        cashier_password: str = "",
     ):
         # API v2 saat ini hanya menerima source=whatsapp (+ customerWa). Set True (env
         # API_ACCEPTS_TELEGRAM=1) setelah API mengizinkan source=telegram tanpa customerWa.
         self.accepts_telegram = accepts_telegram
-        # Akun kasir khusus bot (saran backend): hanya dipakai untuk POST /v1/orders/{id}/payments
-        # method=gateway (QRIS online). Kosong = bot tidak membuat QRIS sendiri.
-        self._cashier = (cashier_username, cashier_password)
-        self._token: str | None = None
-        self._token_lock = threading.Lock()
         headers = {"x-api-key": api_key} if api_key else {}
         self._http = client or httpx.Client(
             base_url=base_url.rstrip("/"), timeout=timeout_s, headers=headers
@@ -329,38 +321,14 @@ class HttpBackend:
         """`GET /v1/orders/{id}` (x-api-key): status + `payments[]` berisi qrContent/paymentUrl."""
         return order_view(self._req("GET", f"/v1/orders/{order_id}"))
 
-    def _login(self) -> str:
-        user, password = self._cashier
-        res = self._req("POST", "/v1/auth/login", json={"username": user, "password": password})
-        return res["token"]
-
     def start_payment(self, order_id: str) -> dict | None:
-        """Buat (atau pakai ulang) QRIS online lewat akun kasir bot. None kalau akun belum diatur.
+        """Buat (atau pakai ulang) QRIS online: `POST /v1/orders/{id}/payments` method=gateway.
 
-        API sudah aman dipanggil berulang: QRIS pending yang masih berlaku dipakai ulang.
+        Cukup `x-api-key` bot; API hanya mengizinkan gateway untuk pesanan WhatsApp (status lunas
+        tetap dari konfirmasi gateway). QRIS pending yang masih berlaku dipakai ulang oleh API.
         """
-        if not all(self._cashier):
-            return None
-        for attempt in range(2):
-            with self._token_lock:
-                if self._token is None:
-                    self._token = self._login()
-                token = self._token
-            try:
-                p = self._req(
-                    "POST",
-                    f"/v1/orders/{order_id}/payments",
-                    json={"method": "gateway"},
-                    headers={"authorization": f"Bearer {token}"},
-                )
-                return payment_view(p)
-            except BackendError as exc:
-                if exc.status == 401 and attempt == 0:
-                    with self._token_lock:  # token kedaluwarsa / password diganti: login ulang
-                        self._token = None
-                    continue
-                raise
-        return None
+        p = self._req("POST", f"/v1/orders/{order_id}/payments", json={"method": "gateway"})
+        return payment_view(p)
 
 
 # Salinan apps/api/seed/01_master.sql (menu & harga dari IG @taichankating) untuk mode mock.
@@ -512,18 +480,9 @@ def build_backend(
     api_key: str,
     timeout_s: float,
     accepts_telegram: bool = False,
-    cashier_username: str = "",
-    cashier_password: str = "",
 ) -> Backend:
     if mode == "http":
         if not api_key:
             log.error("BACKEND_MODE=http tapi SERVICE_API_KEY kosong: POST /v1/orders akan 401")
-        return HttpBackend(
-            api_url,
-            api_key,
-            timeout_s,
-            accepts_telegram=accepts_telegram,
-            cashier_username=cashier_username,
-            cashier_password=cashier_password,
-        )
+        return HttpBackend(api_url, api_key, timeout_s, accepts_telegram=accepts_telegram)
     return MockBackend(accepts_telegram=accepts_telegram)

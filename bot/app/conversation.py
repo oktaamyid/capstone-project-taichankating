@@ -7,8 +7,9 @@ Alur (docs/api-contract.md#bot-telegram--whatsapp-t35):
 4. Pembeli balas YA -> `POST /v1/orders` -> nomor antrean + link cek antrean.
    Telegram (selama API belum menerima source=telegram): bot minta nomor WA dulu, lalu pesanan
    dikirim sebagai source=whatsapp + customerWa dengan catatan "[via Telegram]".
-5. Pembayaran (BOT_PAYMENT): `kasir` = bayar di kasir; `qris` = bot membuat QRIS online lewat akun
-   kasir bot, lalu `GET /v1/orders/{id}` -> `payments[].qrContent` -> dikirim sebagai gambar QR.
+5. Pembayaran (BOT_PAYMENT): `kasir` = bayar di kasir; `qris` = bot membuat QRIS online
+   (`POST /v1/orders/{id}/payments` method=gateway, x-api-key), lalu `GET /v1/orders/{id}`
+   -> `payments[].qrContent` -> dikirim sebagai gambar QR.
    Ketik _bayar_ kapan saja untuk menampilkan QRIS pesanan terakhir (juga QRIS yang dibuat kasir).
 
 State per chat disimpan di memori (cukup untuk MVP/demo).
@@ -311,7 +312,7 @@ class Conversation:
         return ["\n".join(lines), *self._payment(order["id"], create=True)]
 
     def _payment(self, order_id: str, *, create: bool) -> list[R.Reply]:
-        """QRIS pesanan: baca detail pesanan, buat QRIS lewat akun kasir bot kalau perlu.
+        """QRIS pesanan: baca detail pesanan, buat QRIS (method=gateway) kalau perlu.
 
         Detail pesanan juga menampilkan QRIS yang dibuat kasir dari dasbor (alur "kasir").
         Detail dibaca dulu supaya pesanan yang sudah lunas/batal tidak memicu 409 dari API.

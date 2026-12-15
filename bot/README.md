@@ -90,7 +90,6 @@ Lihat [`.env.example`](.env.example). Semua token/secret hanya di `.env` lokal a
 | `BACKEND_MODE`                      | `mock`                  | `mock` (memori) atau `http` (API utama, integrasi T35)                           |
 | `SERVICE_API_KEY`                   |                         | Sama dengan `SERVICE_API_KEY` API utama (header `x-api-key`), wajib untuk `http` |
 | `BOT_PAYMENT`                       | `kasir`                 | `kasir` = bayar di kasir; `qris` = bot kirim gambar QRIS setelah pesanan dibuat  |
-| `BOT_CASHIER_USERNAME`, `_PASSWORD` |                         | Akun kasir khusus bot untuk membuat QRIS online (mode `qris`)                    |
 | `API_ACCEPTS_TELEGRAM`              | `0`                     | `1` setelah API menerima `source: telegram`                                      |
 | `WA_LOG`                            | `1`                     | `0` = jangan catat pesan ke `POST /v1/wa/messages`                               |
 | `WEB_URL`                           | `http://localhost:4321` | Untuk link cek antrean                                                           |
@@ -117,12 +116,12 @@ Menjalankan API lokal **tanpa Docker**: API hanya butuh PostgreSQL (versi 16/17)
 
 ### Pembayaran QRIS
 
-Pesanan dari bot langsung dapat nomor antrean, tapi **belum punya baris pembayaran** (`payments: []`). QRIS online dibuat lewat `POST /v1/orders/{id}/payments` `{"method": "gateway"}`, yang hanya boleh untuk owner/kasir. Dua alur (saran backend):
+Pesanan dari bot langsung dapat nomor antrean, tapi **belum punya baris pembayaran** (`payments: []`). Dua alur:
 
-1. **Bot pakai akun kasir** (`BOT_PAYMENT=qris` + `BOT_CASHIER_USERNAME/PASSWORD`): setelah YA, bot login (`POST /v1/auth/login`, token disimpan, login ulang saat 401), membuat QRIS, lalu `GET /v1/orders/{id}` dan mengirim `payments[].qrContent` sebagai **gambar QR PNG** (WhatsApp: upload `POST /{phone-number-id}/media` lalu kirim `image`; Telegram: `sendPhoto`). `paymentUrl` ikut di caption kalau ada.
-2. **Kasir yang membuat QRIS** dari dasbor (`BOT_PAYMENT=kasir`): pembeli ketik `bayar`, bot membaca `GET /v1/orders/{id}` (cukup `x-api-key`) dan mengirim QRIS yang masih berlaku.
+1. **Bot membuat QRIS** (`BOT_PAYMENT=qris`): setelah YA, bot memanggil `POST /v1/orders/{id}/payments` `{"method": "gateway"}` dengan `x-api-key` (API hanya mengizinkan `gateway` untuk pesanan WhatsApp; lunas tetap dari konfirmasi gateway), lalu `GET /v1/orders/{id}` dan mengirim `payments[].qrContent` sebagai **gambar QR PNG** (WhatsApp: upload `POST /{phone-number-id}/media` lalu kirim `image`; Telegram: `sendPhoto`). `paymentUrl` ikut di caption kalau ada.
+2. **Kasir yang membuat QRIS** dari dasbor (`BOT_PAYMENT=kasir`, default): pembeli ketik `bayar`, bot membaca `GET /v1/orders/{id}` dan mengirim QRIS yang masih berlaku.
 
-QRIS yang masih pending dipakai ulang (API juga idempoten), pesanan lunas dibalas "sudah lunas". Diuji ke API lokal dengan provider `mock` (`PAYMENT_PROVIDER=mock`, akun seed `kasir1`) dan `POST /v1/payments/mock/{ref}/pay`.
+QRIS yang masih pending dipakai ulang (API juga idempoten), pesanan lunas/batal tidak dibuatkan QRIS lagi. Diuji ke API sungguhan (`tests/test_integration_api.py`, gateway `mock` + `POST /v1/payments/mock/{ref}/pay`).
 
 Belum bisa / perlu keputusan tim:
 

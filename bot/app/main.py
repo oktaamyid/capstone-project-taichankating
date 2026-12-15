@@ -31,8 +31,6 @@ def build_conversation(s: Settings) -> Conversation:
             s.service_api_key,
             s.http_timeout_s,
             accepts_telegram=s.api_accepts_telegram,
-            cashier_username=s.bot_cashier_username,
-            cashier_password=s.bot_cashier_password,
         ),
         web_url=s.web_url,
         payment_mode=s.bot_payment,
@@ -54,8 +52,6 @@ def create_app(
         ).send
     if tg_send is None and s.tg_bot_token:
         tg_send = tg.TelegramSender(s.tg_bot_token).send
-    if s.bot_payment == "qris" and s.backend_mode == "http" and not s.bot_cashier_username:
-        log.warning("BOT_PAYMENT=qris tapi BOT_CASHIER_USERNAME kosong: QRIS hanya dari kasir")
     if not s.wa_app_secret:
         if s.wa_skip_signature:
             log.warning("WA_SKIP_SIGNATURE=1: tanda tangan webhook TIDAK dicek (hanya untuk lokal)")

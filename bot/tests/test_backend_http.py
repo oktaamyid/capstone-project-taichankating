@@ -142,36 +142,14 @@ def test_get_order_maps_payments_with_service_key():
     assert detail["payments"][0]["qrContent"] == "00020101021226..."
 
 
-def test_start_payment_without_cashier_account_does_nothing():
-    b, calls = backend(lambda req: httpx.Response(500))
-    assert b.start_payment(ORDER_ID) is None and calls == []
-
-
-def test_start_payment_logs_in_as_cashier_and_relogins_on_401():
-    tokens = iter(["tok1", "tok2"])
-    seen_auth = []
-
-    def handler(req):
-        if req.url.path == "/v1/auth/login":
-            assert json.loads(req.content) == {"username": "bot-kasir", "password": "pw"}
-            return httpx.Response(200, json={"token": next(tokens), "expiresAt": "x"})
-        seen_auth.append(req.headers["authorization"])
-        if req.headers["authorization"] == "Bearer tok1":
-            return httpx.Response(401, json={"error": {"code": "UNAUTHORIZED", "message": "x"}})
-        assert json.loads(req.content) == {"method": "gateway"}
-        return httpx.Response(201, json=ORDER_DETAIL["payments"][0])
-
-    calls: list = []
-    client = httpx.Client(
-        base_url="http://api.test",
-        transport=httpx.MockTransport(lambda r: calls.append(r) or handler(r)),
-    )
-    b = HttpBackend("http://api.test", "k", client=client,
-                    cashier_username="bot-kasir", cashier_password="pw")  # fmt: skip
+def test_start_payment_uses_bot_key_and_gateway_only():
+    b, calls = backend(lambda req: httpx.Response(201, json=ORDER_DETAIL["payments"][0]))
     p = b.start_payment(ORDER_ID)
     assert p["qrContent"] == "00020101021226..." and p["method"] == "gateway"
-    assert seen_auth == ["Bearer tok1", "Bearer tok2"]
-    assert calls[-1].url.path == f"/v1/orders/{ORDER_ID}/payments"
+    req = calls[0]
+    assert req.method == "POST" and req.url.path == f"/v1/orders/{ORDER_ID}/payments"
+    assert req.headers["x-api-key"] == "k" * 64 and "authorization" not in req.headers
+    assert json.loads(req.content) == {"method": "gateway"}
 
 
 def test_normalize_wa():
