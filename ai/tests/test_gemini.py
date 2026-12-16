@@ -153,3 +153,56 @@ def test_prompt_injection_cannot_close_data_block(tag: str):
 def test_build_extractor_without_key_uses_rules(monkeypatch):
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     assert isinstance(build_extractor(), RuleOrderExtractor)
+
+
+class ServerError(Exception):
+    """Nama sama dengan google.genai.errors.ServerError (5xx)."""
+
+
+def test_transient_server_error_is_retried_once():
+    attempts = []
+    ok, _ = stub(_out(items=[_item("M01", 2)]))
+
+    def flaky(*args):
+        attempts.append(1)
+        if len(attempts) == 1:
+            raise ServerError("503 UNAVAILABLE")
+        return ok(*args)
+
+    res = GeminiOrderExtractor(flaky, sleep=lambda s: None).extract("sate taichan 2", MENUS)
+    assert len(attempts) == 2 and res.order.items[0].quantity == 2
+
+
+def test_quota_error_is_not_retried():
+    attempts = []
+
+    def quota(*_):
+        attempts.append(1)
+        raise ConnectionError("429 RESOURCE_EXHAUSTED")
+
+    with pytest.raises(GeminiError):
+        GeminiOrderExtractor(quota, sleep=lambda s: None).extract("ori 1", MENUS)
+    assert len(attempts) == 1
+
+
+def test_persistent_server_error_falls_back_to_rules_for_generic_taichan():
+    def down(*_):
+        raise ServerError("500")
+
+    gemini = GeminiOrderExtractor(down, sleep=lambda s: None)
+    res = FallbackExtractor(gemini, RuleOrderExtractor()).extract(
+        "sate taichan 2 porsi, makan di tempat", MENUS
+    )
+    assert res.engine == "rules"
+    [item] = res.order.items
+    assert item.menu_id == "M01" and item.quantity == 2
+    assert res.order.type == "makan_di_tempat"
+
+
+@pytest.mark.parametrize(
+    ("text", "menu_id"),
+    [("taichan 3", "M01"), ("sate taichan crispy 1", "M04"), ("taichan crispy 2", "M04")],
+)
+def test_generic_taichan_alias_does_not_steal_variants(text, menu_id):
+    res = RuleOrderExtractor().extract(text, MENUS)
+    assert [i.menu_id for i in res.order.items] == [menu_id]

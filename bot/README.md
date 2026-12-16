@@ -93,7 +93,7 @@ Lihat [`.env.example`](.env.example). Semua token/secret hanya di `.env` lokal a
 | `API_ACCEPTS_TELEGRAM`              | `0`                     | `1` setelah API menerima `source: telegram`                                      |
 | `WA_LOG`                            | `1`                     | `0` = jangan catat pesan ke `POST /v1/wa/messages`                               |
 | `WEB_URL`                           | `http://localhost:4321` | Untuk link cek antrean                                                           |
-| `AI_TIMEOUT_S`                      | `20`                    | Timeout ke `ai/`, harus > `GEMINI_TIMEOUT_S`                                     |
+| `AI_TIMEOUT_S`                      | `30`                    | Timeout ke `ai/`, harus > `GEMINI_TIMEOUT_S` + 1x coba ulang Gemini              |
 | `PENDING_TTL_S`                     | `1200`                  | Umur draf pesanan sebelum kedaluwarsa                                            |
 | `WA_*`                              |                         | Lihat setup WhatsApp                                                             |
 | `TG_BOT_TOKEN`, `TG_WEBHOOK_SECRET` |                         | Telegram                                                                         |

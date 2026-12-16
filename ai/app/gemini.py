@@ -22,6 +22,7 @@ import json
 import logging
 import os
 import re
+import time
 from collections.abc import Callable
 from typing import Literal
 
@@ -249,9 +250,31 @@ def google_genai_generate(api_key: str, model: str, timeout_s: float) -> Generat
     return generate
 
 
+def _is_transient(exc: Exception) -> bool:
+    """Error sementara di sisi Gemini (5xx / ServerError, overload) yang layak dicoba ulang.
+
+    Kuota 429 dan error request (4xx) tidak diulang: hasilnya akan sama.
+    """
+    code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
+    if isinstance(code, int):
+        return code >= 500
+    return type(exc).__name__ in {"ServerError", "ServiceUnavailable", "InternalServerError"}
+
+
 class GeminiOrderExtractor:
-    def __init__(self, generate: GenerateFn):
+    def __init__(
+        self,
+        generate: GenerateFn,
+        retries: int = 1,
+        retry_budget_s: float = 6.0,
+        sleep=time.sleep,
+    ):
         self._generate = generate
+        # Gemini free tier kadang membalas ServerError sesaat. Ulangi sekali kalau masih ada
+        # waktu, supaya total tetap di bawah AI_TIMEOUT_S bot (20 dtk).
+        self._retries = retries
+        self._retry_budget_s = retry_budget_s
+        self._sleep = sleep
 
     @classmethod
     def from_env(cls) -> GeminiOrderExtractor | None:
@@ -260,15 +283,29 @@ class GeminiOrderExtractor:
             return None
         model = os.environ.get("GEMINI_MODEL", DEFAULT_MODEL)
         timeout_s = float(os.environ.get("GEMINI_TIMEOUT_S", "8"))
-        return cls(google_genai_generate(api_key, model, timeout_s))
+        retries = int(os.environ.get("GEMINI_RETRIES", "1"))
+        return cls(google_genai_generate(api_key, model, timeout_s), retries=retries)
 
     def extract(self, text: str, menus: list[MenuRef]) -> ExtractResult:
-        try:
-            raw = self._generate(
-                SYSTEM_PROMPT, build_user_prompt(text, menus), GEMINI_OUTPUT_SCHEMA
-            )
-        except GeminiError:
-            raise
-        except Exception as exc:  # jaringan, kuota 429, timeout, dsb.
-            raise GeminiError(f"Gagal memanggil Gemini: {type(exc).__name__}") from exc
+        prompt = build_user_prompt(text, menus)
+        started = time.monotonic()
+        attempt = 0
+        while True:
+            try:
+                raw = self._generate(SYSTEM_PROMPT, prompt, GEMINI_OUTPUT_SCHEMA)
+                break
+            except GeminiError:
+                raise
+            except Exception as exc:  # jaringan, kuota 429, timeout, dsb.
+                elapsed = time.monotonic() - started
+                if (
+                    attempt < self._retries
+                    and _is_transient(exc)
+                    and elapsed < self._retry_budget_s
+                ):
+                    attempt += 1
+                    log.warning("Gemini %s, coba ulang (%d)", type(exc).__name__, attempt)
+                    self._sleep(0.5 * attempt)
+                    continue
+                raise GeminiError(f"Gagal memanggil Gemini: {type(exc).__name__}") from exc
         return to_extract_result(parse_output(raw), menus)

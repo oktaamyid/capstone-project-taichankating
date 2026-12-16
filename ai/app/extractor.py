@@ -44,7 +44,15 @@ EXTRA_ALIASES: dict[str, list[str]] = {
         "telur gulung",
         "telor gulung",
     ],
-    "taichan original": ["taichan original", "sate original", "original"],
+    # "sate taichan" / "taichan" tanpa varian = menu default Taichan Original (sama dengan Gemini).
+    # Alias lebih panjang dicocokkan dulu, jadi "taichan crispy" tetap ke Crispy.
+    "taichan original": [
+        "taichan original",
+        "sate original",
+        "original",
+        "sate taichan",
+        "taichan",
+    ],
     "taichan crispy": ["taichan crispy", "sate crispy", "crispy"],
     "taichan kulit": ["taichan kulit", "sate kulit", "kulit"],
     "taichan mix": ["taichan mix", "sate mix", "mix"],
