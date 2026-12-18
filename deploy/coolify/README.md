@@ -37,6 +37,7 @@ docker exec <container-api> bun src/db/seed.ts
 | `NODE_ENV`                                                                  | tidak | `development` (default, boleh payment mock) / `production` |
 | `PAYMENT_PROVIDER`                                                          | tidak | `mock` (default) / `ngonlenin` (+ `NGONLENIN_*`)           |
 | `GEMINI_API_KEY`, `GEMINI_MODEL`                                            | tidak | Kosong = ekstraksi pesanan pakai aturan saja               |
+| `GEMINI_TIMEOUT_S`, `AI_TIMEOUT_S`                                          | tidak | Default `15` (ai) / `30` (bot); bot harus > ai             |
 | `BOT_BACKEND_MODE`                                                          | tidak | `mock` (default) / `http`                                  |
 | `BOT_PAYMENT`                                                               | tidak | `qris` (default, bot kirim QRIS) / `kasir`                 |
 | `TG_BOT_TOKEN`, `TG_WEBHOOK_SECRET`                                         | tidak | Telegram (webhook `https://<bot-domain>/webhook/telegram`) |
