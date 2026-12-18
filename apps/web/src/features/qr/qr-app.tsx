@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CheckCircle2, ExternalLink, Minus, Plus, RefreshCw, ShoppingBag, Ticket } from 'lucide-react'
+import { CheckCircle2, Minus, Plus, ShoppingBag, Ticket } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { api, unwrap, ApiError } from '@/lib/api/client'
@@ -15,7 +15,14 @@ import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
-import { QrImage } from '@/components/app/qr-image'
+import {
+  PendingQrisBanner,
+  QRIS_HINT,
+  QrisDialogHeader,
+  QrisPayment,
+  isUsableQris,
+} from '@/components/app/qris-payment'
+import { Dialog, DialogContent } from '@/components/ui/dialog'
 
 export function QrApp({ token }: { token: string }) {
   const queryClient = useQueryClient()
@@ -24,6 +31,8 @@ export function QrApp({ token }: { token: string }) {
   const [notes, setNotes] = useState('')
   const [category, setCategory] = useState('all')
   const [activeId, setActiveId] = useState<string | null>(null)
+  // Modal QRIS; ditutup → banner "Buka QRIS" tetap tampil sampai lunas.
+  const [payOpen, setPayOpen] = useState(false)
 
   const menu = useQuery({
     queryKey: ['qr-menu', token],
@@ -39,7 +48,9 @@ export function QrApp({ token }: { token: string }) {
           params: { header: { 'x-guest-token': guest } },
         }),
       ),
-    refetchInterval: 15_000,
+    // Ada QRIS yang menunggu dibayar → cek tiap 3 dtk supaya status lunas cepat muncul.
+    refetchInterval: (query) =>
+      query.state.data?.data.some((o) => !o.paid && o.status !== 'cancelled') ? 3_000 : 15_000,
   })
 
   const submit = useMutation({
@@ -62,6 +73,7 @@ export function QrApp({ token }: { token: string }) {
       ),
     onSuccess: (order) => {
       setActiveId(order.id)
+      setPayOpen(true)
       setLines([])
       setNotes('')
       toast.success('Pesanan dikirim. Selesaikan pembayaran QRIS.')
@@ -141,7 +153,18 @@ export function QrApp({ token }: { token: string }) {
       </header>
 
       {active ? (
-        <ActiveOrder order={active} onRenew={() => renew.mutate(active.id)} renewing={renew.isPending} />
+        <>
+          <ActiveOrder order={active} onOpenPayment={() => setPayOpen(true)} />
+          <PayDialog
+            order={active}
+            open={payOpen}
+            onOpenChange={setPayOpen}
+            onRenew={() => renew.mutate(active.id)}
+            renewing={renew.isPending}
+            onCheck={() => void orders.refetch()}
+            checking={orders.isFetching}
+          />
+        </>
       ) : null}
 
       <div className="space-y-3">
@@ -264,7 +287,10 @@ export function QrApp({ token }: { token: string }) {
             <button
               key={order.id}
               type="button"
-              onClick={() => setActiveId(order.id)}
+              onClick={() => {
+                setActiveId(order.id)
+                if (!order.paid && order.status !== 'cancelled') setPayOpen(true)
+              }}
               className={cn(
                 'flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-sm',
                 order.id === active?.id ? 'border-primary/50 bg-secondary' : 'bg-card',
@@ -289,74 +315,93 @@ export function QrApp({ token }: { token: string }) {
   )
 }
 
-function ActiveOrder({
-  order,
-  onRenew,
-  renewing,
-}: {
-  order: GuestOrder
-  onRenew: () => void
-  renewing: boolean
-}) {
-  const payment = order.payment
-  const waitingPayment = !order.paid && payment?.status === 'pending' && Boolean(payment.qrContent)
-
+/** Kartu pesanan aktif: belum bayar → banner untuk membuka QRIS lagi; lunas → info antrean. */
+function ActiveOrder({ order, onOpenPayment }: { order: GuestOrder; onOpenPayment: () => void }) {
+  if (order.status === 'cancelled') return null
+  if (!order.paid) {
+    return (
+      <PendingQrisBanner
+        total={order.totalAmount}
+        itemCount={order.items.length}
+        label="Pesanan belum dibayar"
+        onOpen={onOpenPayment}
+      />
+    )
+  }
   return (
-    <Card className="border-primary/30 bg-secondary">
-      <CardContent className="space-y-3 py-4">
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <p className="font-display text-sm font-bold">
-              {order.paid
-                ? order.queueNumber == null
-                  ? 'Pesanan diterima'
-                  : `Antrean #${order.queueNumber}`
-                : 'Menunggu pembayaran'}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              Total {rupiah(order.totalAmount)} · {order.items.length} item
-            </p>
-          </div>
-          <Badge variant={order.paid ? 'siap' : 'muted'}>
-            {STATUS_LABEL[order.status]}
-          </Badge>
-        </div>
-
-        {waitingPayment && payment ? (
-          <div className="space-y-2 text-center">
-            <QrImage
-              value={payment.qrContent ?? ''}
-              className="mx-auto size-56 rounded-xl border bg-white p-2"
-            />
-            <p className="text-xs text-muted-foreground">
-              Pindai dengan aplikasi bank/e-wallet. Status diperbarui otomatis.
-            </p>
-            <div className="flex flex-wrap justify-center gap-2">
-              {payment.paymentUrl ? (
-                <Button size="sm" variant="outline" onClick={() => window.open(payment.paymentUrl ?? '', '_blank')}>
-                  <ExternalLink /> Buka halaman bayar
-                </Button>
-              ) : null}
-              <Button size="sm" variant="ghost" disabled={renewing} onClick={onRenew}>
-                <RefreshCw className={renewing ? 'animate-spin' : ''} /> QRIS sudah kedaluwarsa?
-              </Button>
-            </div>
-          </div>
-        ) : order.paid ? (
-          <p className="flex items-start gap-2 text-xs text-muted-foreground">
-            <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-primary" />
-            Pembayaran diterima. Pantau posisi antrean di{' '}
-            <a href={`/antrean?order=${order.id}`} className="text-primary underline">
-              halaman antrean
-            </a>
-            .
+    <Card className="border-primary/30">
+      <CardContent className="flex items-start gap-3 py-3">
+        <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-primary" />
+        <div className="min-w-0 flex-1 text-sm">
+          <p className="font-display font-bold">
+            {order.queueNumber == null ? 'Pesanan diterima' : `Antrean #${order.queueNumber}`}
           </p>
-        ) : (
-          <Button size="sm" variant="outline" disabled={renewing} onClick={onRenew}>
-            <RefreshCw className={renewing ? 'animate-spin' : ''} /> Minta QRIS baru
-          </Button>
-        )}
+          <p className="text-xs text-muted-foreground">
+            Lunas {rupiah(order.totalAmount)} · {order.items.length} item ·{' '}
+            <a href={`/antrean?order=${order.id}`} className="text-primary underline">
+              pantau antrean
+            </a>
+          </p>
+        </div>
+        <Badge variant="siap">{STATUS_LABEL[order.status]}</Badge>
       </CardContent>
     </Card>
+  )
+}
+
+/** Modal (drawer di HP) pembayaran QRIS pesanan meja, komponen QRIS sama dengan kasir. */
+function PayDialog({
+  order,
+  open,
+  onOpenChange,
+  onRenew,
+  renewing,
+  onCheck,
+  checking,
+}: {
+  order: GuestOrder
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onRenew: () => void
+  renewing: boolean
+  onCheck: () => void
+  checking: boolean
+}) {
+  const payment = isUsableQris(order.payment) ? order.payment : null
+  const waiting = !order.paid && order.status !== 'cancelled'
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <QrisDialogHeader
+          waiting={waiting}
+          description={
+            waiting
+              ? QRIS_HINT
+              : order.queueNumber == null
+                ? 'Pesananmu sudah masuk.'
+                : `Nomor antreanmu #${order.queueNumber}. Pantau posisinya di halaman antrean.`
+          }
+        />
+
+        {waiting ? (
+          <QrisPayment
+            items={order.items}
+            total={order.totalAmount}
+            qrContent={payment?.qrContent}
+            expiresAt={payment?.expiresAt}
+            paymentUrl={payment?.paymentUrl}
+            onCheck={onCheck}
+            checking={checking}
+            onRenew={onRenew}
+            renewing={renewing}
+          />
+        ) : null}
+
+        <Button variant="outline" onClick={() => onOpenChange(false)}>
+          {waiting ? 'Tutup, bayar nanti' : 'Tutup'}
+        </Button>
+      </DialogContent>
+    </Dialog>
   )
 }

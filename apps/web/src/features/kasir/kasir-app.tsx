@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Minus, Plus, Search, ShoppingCart, Trash2 } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { api, unwrap, ApiError } from '@/lib/api/client'
 import type { Order } from '@/lib/api/types'
@@ -18,6 +18,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Empty, ErrorBox, Loading } from '@/components/app/states'
 import { orderLink } from '@/lib/links'
 import { addToCart, cartCount, cartTotal, changeQuantity, type CartLine } from '@/lib/cart'
+import { PendingQrisBanner } from '@/components/app/qris-payment'
 import { OrderSuccess } from './order-success'
 
 const date = todayWib()
@@ -42,10 +43,33 @@ export function KasirApp() {
   const [lines, setLines] = useState<CartLine[]>([])
   const [customerName, setCustomerName] = useState('')
   const [type, setType] = useState<'dine_in' | 'takeaway' | 'gojek_pickup'>('dine_in')
-  const [method, setMethod] = useState<'' | 'cash' | 'qris_manual'>('cash')
+  // qris = QRIS online (Ngonlenin) yang tampil di layar kasir; lunas otomatis setelah dibayar.
+  const [method, setMethod] = useState<'' | 'cash' | 'qris'>('cash')
   const [notes, setNotes] = useState('')
   const [busy, setBusy] = useState(false)
-  const [created, setCreated] = useState<Order | null>(null)
+  const [created, setCreated] = useState<{ order: Order; qris: boolean } | null>(null)
+  // Pesanan QRIS yang dialognya ditutup sebelum lunas → banner "Buka QRIS".
+  const [unpaidId, setUnpaidId] = useState<string | null>(null)
+  const unpaid = useQuery({
+    queryKey: ['order', unpaidId],
+    queryFn: () => unwrap(api.GET('/v1/orders/{id}', { params: { path: { id: unpaidId! } } })),
+    enabled: unpaidId != null && created == null,
+    refetchInterval: 5_000,
+  })
+  const unpaidOrder = unpaid.data
+  useEffect(() => {
+    if (!unpaidOrder) return
+    if (unpaidOrder.paid) {
+      toast.success(
+        unpaidOrder.queueNumber == null
+          ? 'Pembayaran QRIS diterima'
+          : `Pesanan #${unpaidOrder.queueNumber} lunas via QRIS`,
+      )
+      setUnpaidId(null)
+    } else if (unpaidOrder.status === 'cancelled') {
+      setUnpaidId(null)
+    }
+  }, [unpaidOrder])
 
   const stockByMenu = useMemo(() => {
     const map = new Map<string, { remaining: number | null; soldOut: boolean; limited: boolean }>()
@@ -91,12 +115,12 @@ export function KasirApp() {
               ...(line.note.trim() ? { note: line.note.trim() } : {}),
             })),
             ...(notes.trim() ? { notes: notes.trim() } : {}),
-            ...(method ? { payment: { method } } : {}),
+            ...(method === 'cash' ? { payment: { method: 'cash' as const } } : {}),
           },
           params: { header: { 'idempotency-key': crypto.randomUUID() } },
         }),
       )
-      setCreated(order)
+      setCreated({ order, qris: method === 'qris' })
       setLines([])
       setCustomerName('')
       setNotes('')
@@ -114,6 +138,18 @@ export function KasirApp() {
   return (
     <div className={cn('grid gap-4 lg:grid-cols-[1fr_24rem]', lines.length > 0 && 'pb-24 lg:pb-0')}>
       <section className="min-w-0 space-y-3">
+        {unpaidOrder && !unpaidOrder.paid && unpaidOrder.status !== 'cancelled' ? (
+          <PendingQrisBanner
+            total={unpaidOrder.totalAmount}
+            itemCount={unpaidOrder.items.length}
+            label="Menunggu QRIS"
+            name={unpaidOrder.customerName}
+            onOpen={() => {
+              setCreated({ order: unpaidOrder, qris: true })
+              setUnpaidId(null)
+            }}
+          />
+        ) : null}
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative min-w-0 flex-1">
             <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -304,8 +340,8 @@ export function KasirApp() {
                   type="button"
                   size="sm"
                   className="min-w-0 px-2 text-xs"
-                  variant={method === 'qris_manual' ? 'default' : 'outline'}
-                  onClick={() => setMethod('qris_manual')}
+                  variant={method === 'qris' ? 'default' : 'outline'}
+                  onClick={() => setMethod('qris')}
                 >
                   QRIS
                 </Button>
@@ -320,7 +356,9 @@ export function KasirApp() {
                 </Button>
               </div>
               <p className="text-[11px] text-muted-foreground">
-                "Nanti" = pesanan menunggu pembayaran; nomor antrean keluar setelah lunas.
+                {method === 'qris'
+                  ? 'QRIS muncul di layar setelah pesanan dibuat; lunas otomatis begitu dibayar.'
+                  : '"Nanti" = pesanan menunggu pembayaran; nomor antrean keluar setelah lunas.'}
               </p>
             </div>
 
@@ -373,9 +411,14 @@ export function KasirApp() {
 
       {created ? (
         <OrderSuccess
-          order={created}
-          link={orderLink(created.id)}
-          onClose={() => setCreated(null)}
+          order={created.order}
+          qris={created.qris}
+          link={orderLink(created.order.id)}
+          onClose={(latest) => {
+            setCreated(null)
+            const waiting = created.qris && !latest.paid && latest.status !== 'cancelled'
+            setUnpaidId(waiting ? latest.id : null)
+          }}
         />
       ) : null}
     </div>
