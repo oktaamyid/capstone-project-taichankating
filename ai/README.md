@@ -42,6 +42,7 @@ Bot menolak pesan kalau **model intent** bilang `di_luar_konteks` **atau** Gemin
 | `GEMINI_API_KEY` | kosong | Kunci dari [Google AI Studio](https://aistudio.google.com/apikey). Kosong = hanya aturan. **Jangan di-commit.** |
 | `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Model paket gratis |
 | `GEMINI_TIMEOUT_S` | `8` | Batas waktu sebelum pindah ke aturan |
+| `GEMINI_RETRIES` | `1` | Coba ulang sekali kalau Gemini membalas ServerError (5xx), hanya kalau percobaan pertama < 6 dtk. Kuota 429 tidak diulang |
 
 ### Uji di luar konteks
 

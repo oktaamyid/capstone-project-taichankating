@@ -39,16 +39,30 @@ EXTRA_ALIASES: dict[str, list[str]] = {
     "jeruk": ["es jeruk", "jeruk hangat", "jeruk"],
     "cappucino": ["cappucino", "capucino", "cappuccino", "kapucino"],
     "taichan telur gulung": [
+        "sate taichan telur gulung",
+        "sate taichan telor gulung",
         "taichan telur gulung",
         "taichan telor gulung",
         "telur gulung",
         "telor gulung",
     ],
-    "taichan original": ["taichan original", "sate original", "original"],
-    "taichan crispy": ["taichan crispy", "sate crispy", "crispy"],
-    "taichan kulit": ["taichan kulit", "sate kulit", "kulit"],
-    "taichan mix": ["taichan mix", "sate mix", "mix"],
+    # "sate taichan" / "taichan" tanpa varian = menu default Taichan Original (sama dengan Gemini).
+    # Alias lebih panjang dicocokkan dulu, jadi "taichan crispy" tetap ke Crispy. Bentuk
+    # "sate taichan <varian>" ditulis eksplisit supaya selalu lebih panjang dari "sate taichan".
+    "taichan original": [
+        "sate taichan original",
+        "taichan original",
+        "sate original",
+        "original",
+        "sate taichan",
+        "taichan",
+    ],
+    "taichan crispy": ["sate taichan crispy", "taichan crispy", "sate crispy", "crispy"],
+    "taichan kulit": ["sate taichan kulit", "taichan kulit", "sate kulit", "kulit"],
+    "taichan mix": ["sate taichan mix", "taichan mix", "sate mix", "mix"],
 }
+
+_SHOP_NAME = re.compile(r"\btaichan\s+kating\b")
 
 _QTY_BEFORE = re.compile(
     r"(?:^|\s)(\d{1,2}|satu|dua|tiga|empat|lima|enam|tujuh|delapan|sembilan|sepuluh|seporsi|sebungkus)"
@@ -228,7 +242,9 @@ class RuleOrderExtractor:
     """Ekstraktor pesanan deterministik berbasis katalog `MenuRef`."""
 
     def extract(self, text: str, menus: list[MenuRef]) -> ExtractResult:
-        norm = normalize_text(text)
+        # Nama warung "Taichan Kating" bukan pesanan: buang sebelum mencocokkan alias "taichan".
+        norm = _SHOP_NAME.sub(" ", normalize_text(text))
+        norm = re.sub(r"\s+", " ", norm).strip()
         order_type = detect_order_type(norm)
         global_spice = detect_spice_level(norm)
         sambal_dipisah = detect_sambal_dipisah(norm)

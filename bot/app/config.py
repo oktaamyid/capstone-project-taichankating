@@ -24,7 +24,7 @@ class Settings:
     web_url: str = field(default_factory=lambda: _env("WEB_URL", "http://localhost:4321"))
     http_timeout_s: float = field(default_factory=lambda: float(_env("HTTP_TIMEOUT_S", "10")))
     # Harus > GEMINI_TIMEOUT_S di ai/ (8 dtk) + waktu intent, supaya cadangan aturan sempat jalan.
-    ai_timeout_s: float = field(default_factory=lambda: float(_env("AI_TIMEOUT_S", "20")))
+    ai_timeout_s: float = field(default_factory=lambda: float(_env("AI_TIMEOUT_S", "30")))
     pending_ttl_s: float = field(default_factory=lambda: float(_env("PENDING_TTL_S", "1200")))
 
     wa_access_token: str = field(default_factory=lambda: _env("WA_ACCESS_TOKEN"))
