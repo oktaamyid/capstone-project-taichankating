@@ -1,9 +1,15 @@
 import type * as React from 'react'
+import { SCROLL_FADE, useScrollFade } from '@/lib/use-scroll-fade'
 import { cn } from '@/lib/utils'
 
 function Table({ className, ...props }: React.ComponentProps<'table'>) {
+  const ref = useScrollFade<HTMLDivElement>()
   return (
-    <div data-slot="table-container" className="relative w-full overflow-x-auto">
+    <div
+      ref={ref}
+      data-slot="table-container"
+      className={cn('relative w-full overflow-x-auto', SCROLL_FADE)}
+    >
       <table
         data-slot="table"
         className={cn('w-full caption-bottom text-sm', className)}

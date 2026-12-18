@@ -128,10 +128,10 @@ export function StokApp() {
               <TableHeader>
                 <TableRow>
                   <TableHead>Menu</TableHead>
-                  <TableHead>Kategori</TableHead>
-                  <TableHead className="w-44 text-center">Stok awal</TableHead>
-                  <TableHead className="w-24 text-center">Sisa</TableHead>
-                  <TableHead className="w-36 pl-4">Status</TableHead>
+                  <TableHead className="hidden sm:table-cell">Kategori</TableHead>
+                  <TableHead className="text-center sm:w-44">Stok awal</TableHead>
+                  <TableHead className="text-center sm:w-24">Sisa</TableHead>
+                  <TableHead className="hidden w-36 pl-4 sm:table-cell">Status</TableHead>
                   <TableHead className="w-10" />
                 </TableRow>
               </TableHeader>
@@ -142,31 +142,39 @@ export function StokApp() {
                     draftValue !== '' && Number(draftValue) !== Number(row.initialStock ?? 0)
                   return (
                     <TableRow key={row.menuId}>
-                      <TableCell className="font-medium">{row.menuName}</TableCell>
-                      <TableCell className="text-muted-foreground">{row.category}</TableCell>
-                      <TableCell className="w-44 text-center">
+                      <TableCell>
+                        <p className="font-medium">{row.menuName}</p>
+                        {/* HP: kategori & status pindah ke bawah nama */}
+                        <p className="text-xs text-muted-foreground sm:hidden">
+                          {row.category} · {row.soldOut ? 'Habis' : row.limited ? 'Terbatas' : 'Tanpa batas'}
+                        </p>
+                      </TableCell>
+                      <TableCell className="hidden text-muted-foreground sm:table-cell">
+                        {row.category}
+                      </TableCell>
+                      <TableCell className="text-center sm:w-44">
                         <Input
                           type="number"
                           min={0}
                           className={cn(
-                            'tabular mx-auto h-9 w-36 rounded-lg text-center',
+                            'tabular mx-auto h-9 w-20 rounded-lg text-center sm:w-36',
                             isDirty && 'border-primary/60 bg-secondary/30',
                           )}
-                          placeholder={row.limited ? String(row.initialStock ?? 0) : 'Tanpa batas'}
+                          placeholder={row.limited ? String(row.initialStock ?? 0) : '∞'}
                           value={draftValue}
                           onChange={(e) =>
                             setDraft((current) => ({ ...current, [row.menuId]: e.target.value }))
                           }
                         />
                       </TableCell>
-                      <TableCell className="tabular w-24 text-center">
+                      <TableCell className="tabular text-center sm:w-24">
                         {row.limited ? (
                           <span className="font-semibold">{num(row.remainingStock)}</span>
                         ) : (
                           <span className="text-muted-foreground">∞</span>
                         )}
                       </TableCell>
-                      <TableCell className="w-36 pl-4">
+                      <TableCell className="hidden w-36 pl-4 sm:table-cell">
                         {row.soldOut ? (
                           <Badge variant="dibatalkan">Habis</Badge>
                         ) : row.limited ? (

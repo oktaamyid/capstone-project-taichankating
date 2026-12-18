@@ -171,7 +171,7 @@ function UsersPanel() {
               <TableHeader>
                 <TableRow>
                   <TableHead>Nama</TableHead>
-                  <TableHead>Username</TableHead>
+                  <TableHead className="hidden sm:table-cell">Username</TableHead>
                   <TableHead>Peran</TableHead>
                   <TableHead>Aktif</TableHead>
                 </TableRow>
@@ -179,8 +179,12 @@ function UsersPanel() {
               <TableBody>
                 {(users.data?.data ?? []).map((user) => (
                   <TableRow key={user.id}>
-                    <TableCell className="font-medium">{user.fullName}</TableCell>
-                    <TableCell className="font-mono text-xs text-muted-foreground">
+                    <TableCell className="whitespace-normal">
+                      <p className="font-medium">{user.fullName}</p>
+                      {/* HP: username pindah ke bawah nama */}
+                      <p className="font-mono text-xs text-muted-foreground sm:hidden">{user.username}</p>
+                    </TableCell>
+                    <TableCell className="hidden font-mono text-xs text-muted-foreground sm:table-cell">
                       {user.username}
                     </TableCell>
                     <TableCell>
@@ -190,7 +194,7 @@ function UsersPanel() {
                           update.mutate({ id: user.id, body: { role: role as 'owner' | 'cashier' } })
                         }
                       >
-                        <SelectTrigger className="h-8 w-32">
+                        <SelectTrigger className="h-8 w-26 sm:w-32">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
