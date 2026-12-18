@@ -1,33 +1,22 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { CheckCircle2, Loader2, Printer, QrCode, RefreshCw } from 'lucide-react'
+import { Printer } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { api, unwrap, ApiError } from '@/lib/api/client'
-import type { Order, Payment } from '@/lib/api/types'
+import type { Order } from '@/lib/api/types'
 import { TYPE_LABEL, formatTime, rupiah } from '@/lib/format'
 import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
+import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { Separator } from '@/components/ui/separator'
 import { QrDialog } from '@/components/app/qr-dialog'
-import { QrImage } from '@/components/app/qr-image'
+import {
+  QRIS_HINT,
+  QrisDialogHeader,
+  QrisPayment,
+  isUsableQris,
+} from '@/components/app/qris-payment'
 
-/** QRIS online yang masih bisa dibayar: menunggu, punya isi QR, dan belum lewat masa berlaku. */
-function usableQris(order: Order): Payment | undefined {
-  const now = Date.now()
-  return order.payments.find(
-    (p) =>
-      p.method === 'gateway' &&
-      p.status === 'pending' &&
-      Boolean(p.qrContent) &&
-      (!p.expiresAt || new Date(p.expiresAt).getTime() > now),
-  )
-}
+const usableQris = (order: Order) => order.payments.find(isUsableQris)
 
 const errorMessage = (error: unknown, fallback: string) =>
   error instanceof ApiError ? error.message : fallback
@@ -42,7 +31,8 @@ export function OrderSuccess({
   /** Kasir memilih QRIS: buat QRIS online dan tampilkan sampai lunas. */
   qris?: boolean
   link: string
-  onClose: () => void
+  /** Dipanggil dengan data pesanan terbaru, supaya kasir tahu kalau QRIS belum dibayar. */
+  onClose: (latest: Order) => void
 }) {
   const detail = useQuery({
     queryKey: ['order', initial.id],
@@ -99,77 +89,39 @@ export function OrderSuccess({
   const justPaid = qris && order.paid
 
   return (
-    <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
+    <Dialog open onOpenChange={(open) => (open ? undefined : onClose(order))}>
       <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            {waiting ? (
-              <>
-                <QrCode className="size-5 text-primary" /> Bayar dengan QRIS
-              </>
-            ) : (
-              <>
-                <CheckCircle2 className="size-5 text-primary" />
-                {justPaid ? 'Pembayaran diterima' : 'Pesanan dibuat'}
-              </>
-            )}
-          </DialogTitle>
-          <DialogDescription>
-            {waiting
-              ? 'Minta pembeli memindai QR di bawah dengan aplikasi bank/e-wallet. Status diperbarui otomatis.'
+        <QrisDialogHeader
+          waiting={waiting}
+          doneTitle={justPaid ? 'Pembayaran diterima' : 'Pesanan dibuat'}
+          description={
+            waiting
+              ? QRIS_HINT
               : order.status === 'awaiting_payment'
                 ? 'Pesanan menunggu pembayaran. Nomor antrean terbit setelah lunas.'
-                : 'Bagikan QR ke pembeli agar bisa memantau antrean.'}
-          </DialogDescription>
-        </DialogHeader>
+                : 'Bagikan QR ke pembeli agar bisa memantau antrean.'
+          }
+        />
 
         {waiting ? (
-          <div className="space-y-3 text-center">
-            <div className="rounded-xl border bg-white p-3">
-              {pendingQris ? (
-                <QrImage value={pendingQris.qrContent ?? ''} className="mx-auto size-64" />
-              ) : (
-                <div className="flex size-64 mx-auto flex-col items-center justify-center gap-2 text-sm text-muted-foreground">
-                  {startQris.isPending ? (
-                    <>
-                      <Loader2 className="size-6 animate-spin" /> Membuat QRIS…
-                    </>
-                  ) : (
-                    <>
-                      <p>QRIS belum tersedia atau sudah kedaluwarsa.</p>
-                      <Button size="sm" onClick={() => startQris.mutate()}>
-                        <RefreshCw /> Buat QRIS baru
-                      </Button>
-                    </>
-                  )}
-                </div>
-              )}
-            </div>
-            <div>
-              <p className="tabular font-display text-3xl font-bold">{rupiah(order.totalAmount)}</p>
-              {pendingQris?.expiresAt ? (
-                <p className="text-xs text-muted-foreground">
-                  Berlaku sampai {formatTime(pendingQris.expiresAt)} WIB
-                </p>
-              ) : null}
-            </div>
-            <div className="flex flex-wrap justify-center gap-2">
-              {pendingQris ? (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={syncQris.isPending}
-                  onClick={() => syncQris.mutate(pendingQris.id)}
-                >
-                  <RefreshCw className={syncQris.isPending ? 'animate-spin' : ''} /> Cek pembayaran
-                </Button>
-              ) : null}
+          <QrisPayment
+            items={order.items}
+            total={order.totalAmount}
+            qrContent={pendingQris?.qrContent}
+            expiresAt={pendingQris?.expiresAt}
+            paymentUrl={pendingQris?.paymentUrl}
+            creating={startQris.isPending}
+            onCheck={pendingQris ? () => syncQris.mutate(pendingQris.id) : undefined}
+            checking={syncQris.isPending}
+            onRenew={() => startQris.mutate()}
+          >
+            <div className="text-center">
               <Button size="sm" variant="ghost" onClick={() => setShowManual((v) => !v)}>
                 Bayar tanpa QRIS ini?
               </Button>
             </div>
             {showManual ? (
-              <div className="space-y-2 rounded-lg border border-dashed p-3 text-left">
+              <div className="space-y-2 rounded-lg border border-dashed p-3">
                 <p className="text-xs text-muted-foreground">
                   Pakai kalau pembeli tidak memindai QRIS di atas. Pastikan uang sudah masuk
                   sebelum menandai lunas.
@@ -194,7 +146,7 @@ export function OrderSuccess({
                 </div>
               </div>
             ) : null}
-          </div>
+          </QrisPayment>
         ) : (
           <>
             <div className="grid grid-cols-2 gap-3 text-sm">
@@ -231,7 +183,7 @@ export function OrderSuccess({
               </Button>
             }
           />
-          <Button variant="outline" onClick={onClose} className="flex-1">
+          <Button variant="outline" onClick={() => onClose(order)} className="flex-1">
             {waiting ? 'Tutup, bayar nanti' : 'Pesanan berikutnya'}
           </Button>
         </div>
