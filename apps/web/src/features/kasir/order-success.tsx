@@ -165,27 +165,33 @@ export function OrderSuccess({
                 </Button>
               ) : null}
               <Button size="sm" variant="ghost" onClick={() => setShowManual((v) => !v)}>
-                Bayar cara lain?
+                Bayar tanpa QRIS ini?
               </Button>
             </div>
             {showManual ? (
-              <div className="grid grid-cols-2 gap-2 rounded-lg border border-dashed p-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={payManual.isPending}
-                  onClick={() => payManual.mutate('cash')}
-                >
-                  Lunas tunai
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={payManual.isPending}
-                  onClick={() => payManual.mutate('qris_manual')}
-                >
-                  Lunas QRIS warung
-                </Button>
+              <div className="space-y-2 rounded-lg border border-dashed p-3 text-left">
+                <p className="text-xs text-muted-foreground">
+                  Pakai kalau pembeli tidak memindai QRIS di atas. Pastikan uang sudah masuk
+                  sebelum menandai lunas.
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={payManual.isPending}
+                    onClick={() => payManual.mutate('cash')}
+                  >
+                    Sudah dibayar tunai
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={payManual.isPending}
+                    onClick={() => payManual.mutate('qris_manual')}
+                  >
+                    Sudah via QRIS stiker
+                  </Button>
+                </div>
               </div>
             ) : null}
           </div>
