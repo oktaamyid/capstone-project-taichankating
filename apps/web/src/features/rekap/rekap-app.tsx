@@ -91,7 +91,7 @@ export function RekapApp() {
         <ErrorBox error={report.error} onRetry={() => report.refetch()} />
       ) : (
         <>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
             <StatCard label="Omzet lunas" value={rupiah(totals?.revenue)} hint={`${num(totals?.transactions)} transaksi`} />
             <StatCard label="Rata-rata / transaksi" value={rupiah(totals?.averageTransaction)} hint={`${num(totals?.itemsSold)} item terjual`} />
             <StatCard label="Dibatalkan" value={num(totals?.cancelledOrders)} hint="termasuk yang belum bayar" />
