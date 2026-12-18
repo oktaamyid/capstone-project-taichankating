@@ -11,6 +11,8 @@ export default defineConfig({
   output: 'static',
   adapter: node({ mode: 'standalone' }),
   integrations: [react()],
+  // Halaman berikutnya diunduh saat link disentuh/di-hover, jadi pindah halaman terasa instan.
+  prefetch: { prefetchAll: true, defaultStrategy: 'hover' },
   redirects: {
     '/': '/kasir',
   },

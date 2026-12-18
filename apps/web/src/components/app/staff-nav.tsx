@@ -76,8 +76,17 @@ export function StaffNav() {
   const userRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    setSession(readSession())
-    setPath(normalizePath(location.pathname))
+    // Header dipertahankan saat pindah halaman (transition:persist), jadi perbarui menu
+    // aktif dan tutup panel setiap kali halaman berganti.
+    const sync = () => {
+      setSession(readSession())
+      setPath(normalizePath(location.pathname))
+      setMenuOpen(false)
+      setUserOpen(false)
+    }
+    sync()
+    document.addEventListener('astro:after-swap', sync)
+    return () => document.removeEventListener('astro:after-swap', sync)
   }, [])
 
   useDismiss(menuOpen, () => setMenuOpen(false), headerRef)
