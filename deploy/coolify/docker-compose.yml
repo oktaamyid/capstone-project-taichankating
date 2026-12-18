@@ -108,11 +108,13 @@ services:
     environment:
       AI_URL: http://ai:8000
       API_URL: http://api:3000
-      # mock = pesanan disimpan di memori bot. http = lewat API (belum menerima source=telegram).
+      # mock = pesanan disimpan di memori bot. http = lewat API (pesanan Telegram dikirim sebagai WhatsApp).
       BACKEND_MODE: ${BOT_BACKEND_MODE:-mock}
       SERVICE_API_KEY: ${SERVICE_API_KEY}
       API_ACCEPTS_TELEGRAM: '0'
       WEB_URL: ${PUBLIC_WEB_URL}
+      # qris = bot mengirim gambar QRIS Ngonlenin setelah pesanan dibuat; kasir = bayar di kasir.
+      BOT_PAYMENT: ${BOT_PAYMENT:-qris}
       TG_BOT_TOKEN: ${TG_BOT_TOKEN:-}
       TG_WEBHOOK_SECRET: ${TG_WEBHOOK_SECRET:-}
       WA_ACCESS_TOKEN: ${WA_ACCESS_TOKEN:-}
