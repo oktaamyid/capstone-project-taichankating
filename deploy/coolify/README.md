@@ -38,6 +38,7 @@ docker exec <container-api> bun src/db/seed.ts
 | `PAYMENT_PROVIDER`                                                          | tidak | `mock` (default) / `ngonlenin` (+ `NGONLENIN_*`)           |
 | `GEMINI_API_KEY`, `GEMINI_MODEL`                                            | tidak | Kosong = ekstraksi pesanan pakai aturan saja               |
 | `BOT_BACKEND_MODE`                                                          | tidak | `mock` (default) / `http`                                  |
+| `BOT_PAYMENT`                                                               | tidak | `qris` (default, bot kirim QRIS) / `kasir`                 |
 | `TG_BOT_TOKEN`, `TG_WEBHOOK_SECRET`                                         | tidak | Telegram (webhook `https://<bot-domain>/webhook/telegram`) |
 | `WA_ACCESS_TOKEN`, `WA_PHONE_NUMBER_ID`, `WA_VERIFY_TOKEN`, `WA_APP_SECRET` | tidak | WhatsApp Cloud API (webhook `/webhook/whatsapp`)           |
 
