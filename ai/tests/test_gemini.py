@@ -206,3 +206,32 @@ def test_persistent_server_error_falls_back_to_rules_for_generic_taichan():
 def test_generic_taichan_alias_does_not_steal_variants(text, menu_id):
     res = RuleOrderExtractor().extract(text, MENUS)
     assert [i.menu_id for i in res.order.items] == [menu_id]
+
+
+FULL_MENUS = [
+    MenuRef(id="M01", name="Taichan Original", category="sate"),
+    MenuRef(id="M02", name="Taichan Kulit", category="sate"),
+    MenuRef(id="M03", name="Taichan Mix", category="sate"),
+    MenuRef(id="M04", name="Taichan Crispy", category="sate"),
+    MenuRef(id="M05", name="Taichan Telur Gulung", category="sate"),
+    MenuRef(id="M10", name="Nasi", category="pelengkap"),
+]
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # Regresi review PR 28: nama warung bukan pesanan, varian menang atas "sate taichan".
+        ("halo taichan kating, pesan crispy 2", {"M04": 2}),
+        ("min taichan kating mau kulit 1 bungkus", {"M02": 1}),
+        ("pesan di taichan kating dong, nasi 1", {"M10": 1}),
+        ("sate taichan mix 2", {"M03": 2}),
+        ("sate taichan kulit 1, sate taichan crispy 2", {"M02": 1, "M04": 2}),
+        ("sate taichan telur gulung 1", {"M05": 1}),
+        ("sate taichan original 3", {"M01": 3}),
+        ("sate taichan 2 porsi", {"M01": 2}),
+    ],
+)
+def test_rules_shop_name_and_sate_taichan_variants(text, expected):
+    res = RuleOrderExtractor().extract(text, FULL_MENUS)
+    assert {i.menu_id: i.quantity for i in res.order.items} == expected

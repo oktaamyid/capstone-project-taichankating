@@ -271,7 +271,7 @@ class GeminiOrderExtractor:
     ):
         self._generate = generate
         # Gemini free tier kadang membalas ServerError sesaat. Ulangi sekali kalau masih ada
-        # waktu, supaya total tetap di bawah AI_TIMEOUT_S bot (20 dtk).
+        # waktu, supaya total tetap di bawah AI_TIMEOUT_S bot (30 dtk; terburuk ±6 + 0,5 + timeout).
         self._retries = retries
         self._retry_budget_s = retry_budget_s
         self._sleep = sleep
