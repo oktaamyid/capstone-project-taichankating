@@ -17,7 +17,7 @@ import pytest
 
 from app.backend import BackendError, HttpBackend
 from app.conversation import Conversation
-from app.replies import Image
+from app.replies import Choices, Image
 from tests.test_bot import FakeAI
 
 API = os.environ.get("BOT_IT_API_URL", "").rstrip("/")
@@ -184,8 +184,10 @@ def test_qris_conversation_against_real_api(backend):
         return c.handle(key, "whatsapp", text, "WA ••8111", customer_wa=WA)
 
     say("crispy 2")
-    text, image = say("ya")
-    assert "Pesanan diterima" in text and isinstance(image, Image)
+    text, choice = say("ya")
+    assert "Pesanan diterima" in text and isinstance(choice, Choices)
+    [image] = say("QRIS")
+    assert isinstance(image, Image)
     assert image.png.startswith(b"\x89PNG")
     order_id = c.state(key).last_order_id
     [p] = backend.get_order(order_id)["payments"]

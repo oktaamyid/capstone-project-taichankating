@@ -3,6 +3,7 @@
 Balasan biasanya `str`. Dua bentuk lain dikirim berbeda oleh tiap kanal:
 - `Image`: gambar PNG + caption (QRIS pembayaran).
 - `AskPhone`: minta nomor WA; Telegram menampilkan tombol "Bagikan nomor".
+- `Choices`: pertanyaan dengan pilihan; Telegram menampilkan tombol, kanal lain cukup teksnya.
 """
 
 from dataclasses import dataclass
@@ -19,14 +20,20 @@ class AskPhone:
     text: str
 
 
-Reply = str | Image | AskPhone
+@dataclass(frozen=True)
+class Choices:
+    text: str
+    options: tuple[str, ...]
+
+
+Reply = str | Image | AskPhone | Choices
 
 
 def text_of(reply: Reply) -> str:
     """Teks untuk log / kanal yang hanya bisa teks."""
     if isinstance(reply, Image):
         return f"[gambar QRIS] {reply.caption}"
-    if isinstance(reply, AskPhone):
+    if isinstance(reply, AskPhone | Choices):
         return reply.text
     return reply
 
@@ -110,9 +117,22 @@ BAD_PHONE = (
 
 PAY_AT_CASHIER = "Pembayaran: bayar di kasir saat ambil (tunai atau QRIS)."
 
+PAY_QRIS_OPTION = "💳 Bayar QRIS sekarang"
+PAY_CASHIER_OPTION = "🏪 Bayar di kasir"
+PAY_CHOICE = (
+    "Mau bayar pakai apa kak?\n"
+    "• *QRIS sekarang*: bot kirim kode QRIS, scan pakai m-banking/e-wallet.\n"
+    "• *Di kasir*: bayar tunai atau QRIS saat ambil pesanan.\n"
+    "Balas *QRIS* atau *KASIR*."
+)
+PAY_CASHIER_CHOSEN = (
+    "Oke kak, bayar di kasir saat ambil pesanan ya (tunai atau QRIS). "
+    "Kalau berubah pikiran, ketik *bayar* untuk minta QRIS."
+)
+
 PAY_DOWN = (
-    "QRIS belum bisa dibuat sekarang kak. Bisa bayar di kasir saat ambil, atau ketik *bayar* "
-    "beberapa saat lagi."
+    "Maaf kak, QRIS sedang tidak tersedia dari penyedia pembayaran. Pesanan tetap tercatat: "
+    "bisa bayar di kasir saat ambil, atau ketik *bayar* beberapa saat lagi untuk coba QRIS."
 )
 
 CONFIRM_HINT = "Balas *YA* untuk pesan, atau *BATAL* untuk membatalkan."

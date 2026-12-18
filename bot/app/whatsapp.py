@@ -20,7 +20,7 @@ from typing import Any
 
 import httpx
 
-from .replies import AskPhone, Image, Reply
+from .replies import AskPhone, Choices, Image, Reply
 
 log = logging.getLogger(__name__)
 
@@ -96,7 +96,7 @@ class WhatsAppSender:
     def send(self, to: str, reply: Reply) -> str | None:
         if isinstance(reply, Image):
             return self.send_image(to, reply.png, reply.caption)
-        if isinstance(reply, AskPhone):
+        if isinstance(reply, AskPhone | Choices):
             return self.send_text(to, reply.text)
         return self.send_text(to, reply)
 
