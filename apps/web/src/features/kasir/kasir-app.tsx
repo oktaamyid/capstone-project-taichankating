@@ -42,10 +42,11 @@ export function KasirApp() {
   const [lines, setLines] = useState<CartLine[]>([])
   const [customerName, setCustomerName] = useState('')
   const [type, setType] = useState<'dine_in' | 'takeaway' | 'gojek_pickup'>('dine_in')
-  const [method, setMethod] = useState<'' | 'cash' | 'qris_manual'>('cash')
+  // qris = QRIS online (Ngonlenin) yang tampil di layar kasir; lunas otomatis setelah dibayar.
+  const [method, setMethod] = useState<'' | 'cash' | 'qris'>('cash')
   const [notes, setNotes] = useState('')
   const [busy, setBusy] = useState(false)
-  const [created, setCreated] = useState<Order | null>(null)
+  const [created, setCreated] = useState<{ order: Order; qris: boolean } | null>(null)
 
   const stockByMenu = useMemo(() => {
     const map = new Map<string, { remaining: number | null; soldOut: boolean; limited: boolean }>()
@@ -91,12 +92,12 @@ export function KasirApp() {
               ...(line.note.trim() ? { note: line.note.trim() } : {}),
             })),
             ...(notes.trim() ? { notes: notes.trim() } : {}),
-            ...(method ? { payment: { method } } : {}),
+            ...(method === 'cash' ? { payment: { method: 'cash' as const } } : {}),
           },
           params: { header: { 'idempotency-key': crypto.randomUUID() } },
         }),
       )
-      setCreated(order)
+      setCreated({ order, qris: method === 'qris' })
       setLines([])
       setCustomerName('')
       setNotes('')
@@ -304,8 +305,8 @@ export function KasirApp() {
                   type="button"
                   size="sm"
                   className="min-w-0 px-2 text-xs"
-                  variant={method === 'qris_manual' ? 'default' : 'outline'}
-                  onClick={() => setMethod('qris_manual')}
+                  variant={method === 'qris' ? 'default' : 'outline'}
+                  onClick={() => setMethod('qris')}
                 >
                   QRIS
                 </Button>
@@ -320,7 +321,9 @@ export function KasirApp() {
                 </Button>
               </div>
               <p className="text-[11px] text-muted-foreground">
-                "Nanti" = pesanan menunggu pembayaran; nomor antrean keluar setelah lunas.
+                {method === 'qris'
+                  ? 'QRIS muncul di layar setelah pesanan dibuat; lunas otomatis begitu dibayar.'
+                  : '"Nanti" = pesanan menunggu pembayaran; nomor antrean keluar setelah lunas.'}
               </p>
             </div>
 
@@ -373,8 +376,9 @@ export function KasirApp() {
 
       {created ? (
         <OrderSuccess
-          order={created}
-          link={orderLink(created.id)}
+          order={created.order}
+          qris={created.qris}
+          link={orderLink(created.order.id)}
           onClose={() => setCreated(null)}
         />
       ) : null}
