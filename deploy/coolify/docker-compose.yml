@@ -94,6 +94,8 @@ services:
     environment:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+      # Default kode 8 dtk sering terpotong di Gemini paket gratis.
+      GEMINI_TIMEOUT_S: ${GEMINI_TIMEOUT_S:-15}
     read_only: true
     tmpfs:
       - /tmp
@@ -115,6 +117,8 @@ services:
       WEB_URL: ${PUBLIC_WEB_URL}
       # qris = bot mengirim gambar QRIS Ngonlenin setelah pesanan dibuat; kasir = bayar di kasir.
       BOT_PAYMENT: ${BOT_PAYMENT:-qris}
+      # Harus > GEMINI_TIMEOUT_S ai (15 dtk) + waktu intent, supaya cadangan aturan sempat jalan.
+      AI_TIMEOUT_S: ${AI_TIMEOUT_S:-30}
       TG_BOT_TOKEN: ${TG_BOT_TOKEN:-}
       TG_WEBHOOK_SECRET: ${TG_WEBHOOK_SECRET:-}
       WA_ACCESS_TOKEN: ${WA_ACCESS_TOKEN:-}
