@@ -15,7 +15,7 @@ from dataclasses import dataclass
 
 import httpx
 
-from .replies import AskPhone, Image, Reply
+from .replies import AskPhone, Choices, Image, Reply
 
 log = logging.getLogger(__name__)
 
@@ -66,6 +66,14 @@ class TelegramSender:
             self._keyboard_open.add(chat_id)
             keyboard = {
                 "keyboard": [[{"text": "📱 Bagikan nomor", "request_contact": True}]],
+                "one_time_keyboard": True,
+                "resize_keyboard": True,
+            }
+            self.send_text(chat_id, reply.text, reply_markup=keyboard)
+        elif isinstance(reply, Choices):
+            self._keyboard_open.add(chat_id)
+            keyboard = {
+                "keyboard": [[{"text": option}] for option in reply.options],
                 "one_time_keyboard": True,
                 "resize_keyboard": True,
             }

@@ -296,8 +296,10 @@ def test_qris_mode_sends_qr_instead_of_cashier_hint():
     )
     say(c, "crispy 2")
     out = c.handle("wa:6281234568111", "whatsapp", "ya", "WA ••8111", "6281234568111")
-    assert isinstance(out[-1], R.Image)
+    assert isinstance(out[-1], R.Choices)
     assert "bayar di kasir" not in out[0]
+    [image] = c.handle("wa:6281234568111", "whatsapp", "QRIS", "WA ••8111", "6281234568111")
+    assert isinstance(image, R.Image)
 
 
 def test_default_tells_buyer_to_pay_at_cashier():

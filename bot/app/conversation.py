@@ -68,6 +68,18 @@ NO = {
 }
 INFO_INTENTS = {"tanya_menu", "tanya_harga"}
 PAY_WORDS = {"bayar", "qris", "link bayar", "cek bayar", "cek pembayaran", "pembayaran", "/bayar"}
+# Jawaban atas pilihan pembayaran setelah pesanan dibuat (teks tombol sudah dinormalisasi).
+CHOOSE_QRIS = {"qris", "bayar qris", "bayar qris sekarang", "qris sekarang", "bayar sekarang", "1"}
+CHOOSE_CASHIER = {
+    "kasir",
+    "bayar di kasir",
+    "di kasir",
+    "tunai",
+    "cash",
+    "nanti",
+    "bayar nanti",
+    "2",
+}
 WIB = timedelta(hours=7)
 # Status pesanan API v2 (diturunkan dari kolom tahapan).
 STATUS_TEXT = {
@@ -102,6 +114,7 @@ class ChatState:
     last_created_order_id: str | None = None
     customer_wa: str | None = None  # nomor WA pengirim (62...), wajib untuk POST /v1/orders
     awaiting_phone: bool = False  # draf menunggu nomor WA (Telegram)
+    choosing_payment: str | None = None  # id pesanan yang menunggu pilihan QRIS / kasir
     # Satu pesan per chat diproses berurutan: "ya" dua kali cepat tidak membuat pesanan dobel.
     lock: threading.Lock = field(default_factory=threading.Lock)
 
@@ -175,6 +188,12 @@ class Conversation:
                 return [R.AskPhone(R.BAD_PHONE)]
             st.customer_wa, st.awaiting_phone = phone, False
             return self._confirm(st, source, customer_label)
+
+        if st.choosing_payment is not None and norm in CHOOSE_QRIS | CHOOSE_CASHIER:
+            order_id, st.choosing_payment = st.choosing_payment, None
+            if norm in CHOOSE_CASHIER:
+                return [R.PAY_CASHIER_CHOSEN]
+            return self._payment(order_id, create=True)
 
         if st.pending is not None:
             if norm in YES:
@@ -309,7 +328,12 @@ class Conversation:
         lines.append("Ketik _cek antrean_ kapan saja untuk lihat posisi pesanan.")
         if self.payment_mode != "qris":
             return ["\n".join(lines[:-1] + [R.PAY_AT_CASHIER, lines[-1]])]
-        return ["\n".join(lines), *self._payment(order["id"], create=True)]
+        # Pembeli memilih sendiri: QRIS sekarang atau bayar di kasir saat ambil.
+        st.choosing_payment = order["id"]
+        return [
+            "\n".join(lines),
+            R.Choices(R.PAY_CHOICE, (R.PAY_QRIS_OPTION, R.PAY_CASHIER_OPTION)),
+        ]
 
     def _payment(self, order_id: str, *, create: bool) -> list[R.Reply]:
         """QRIS pesanan: baca detail pesanan, buat QRIS (method=gateway) kalau perlu.
@@ -331,7 +355,8 @@ class Conversation:
             return [f"Pesanan *#{detail['queueNumber']}* sudah *lunas* ✅ Terima kasih kak!"]
         qris = _usable_qris(detail["payments"])
         if qris is None:
-            return [R.PAY_AT_CASHIER]
+            # Diminta QRIS tapi penyedia tidak memberi kode (mis. status failed): bilang jujur.
+            return [R.PAY_DOWN if create else R.PAY_AT_CASHIER]
         caption = [f"Scan QRIS ini untuk bayar *{R.rupiah(qris['amount'])}*."]
         if until := _wib_time(qris.get("expiresAt")):
             caption.append(f"Berlaku sampai {until} WIB.")

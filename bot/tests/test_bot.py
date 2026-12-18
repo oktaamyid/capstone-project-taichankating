@@ -11,7 +11,7 @@ from app.backend import BackendError, MockBackend
 from app.config import Settings
 from app.conversation import Conversation
 from app.main import create_app
-from app.replies import AskPhone, Image
+from app.replies import AskPhone, Choices, Image
 from app.whatsapp import customer_label, parse_messages, verify_signature
 
 
@@ -68,7 +68,8 @@ def convo(ai, backend=None):
 
 
 def say(c, text, key="wa:6281234568111"):
-    return "\n".join(c.handle(key, "whatsapp", text, "WA ••8111", customer_wa="6281234568111"))
+    replies = c.handle(key, "whatsapp", text, "WA ••8111", customer_wa="6281234568111")
+    return "\n".join(R.text_of(r) for r in replies)
 
 
 def test_order_flow_summary_confirm_and_queue():
@@ -460,8 +461,13 @@ def test_qris_mode_sends_qr_image_after_order():
     backend = MockBackend()
     c = qris_convo(backend)
     say(c, "crispy 2")
-    text, image = c.handle("wa:6281234568111", "whatsapp", "ya", "WA", "6281234568111")
+    text, choice = c.handle("wa:6281234568111", "whatsapp", "ya", "WA", "6281234568111")
     assert "Pesanan diterima" in text
+    # Pembeli memilih dulu: QRIS sekarang atau bayar di kasir.
+    assert isinstance(choice, Choices) and len(choice.options) == 2
+    order = next(iter(backend.orders.values()))
+    assert order["payments"] == []  # belum ada QRIS sebelum dipilih
+    [image] = c.handle("wa:6281234568111", "whatsapp", choice.options[0], "WA", "6281234568111")
     assert isinstance(image, Image) and image.png.startswith(b"\x89PNG")
     assert "Rp56.000" in image.caption and "WIB" in image.caption
     # "bayar" memakai ulang QRIS yang sama (tidak membuat pembayaran baru).
@@ -492,8 +498,38 @@ def test_qris_failure_still_confirms_order():
 
     c = qris_convo(PayDown())
     say(c, "crispy 2")
-    out = say(c, "ya")
-    assert "Pesanan diterima" in out and "QRIS belum bisa dibuat" in out
+    assert "Pesanan diterima" in say(c, "ya")
+    out = say(c, "qris")
+    assert "QRIS sedang tidak tersedia" in out and "kasir" in out
+
+
+def test_buyer_can_choose_to_pay_at_cashier():
+    backend = MockBackend()
+    c = qris_convo(backend)
+    say(c, "crispy 2")
+    say(c, "ya")
+    assert "bayar di kasir" in say(c, "🏪 Bayar di kasir").lower()
+    order = next(iter(backend.orders.values()))
+    assert order["payments"] == []  # tidak membuat QRIS
+    # Masih bisa minta QRIS belakangan.
+    [image] = c.handle("wa:6281234568111", "whatsapp", "bayar", "WA", "6281234568111")
+    assert isinstance(image, Image)
+
+
+def test_gateway_failed_payment_is_reported_not_hidden():
+    class FailedQris(MockBackend):
+        def start_payment(self, order_id):
+            p = super().start_payment(order_id)
+            for q in self._order(order_id)["payments"]:
+                q["status"] = "failed"
+                q["qrContent"] = None
+            return p
+
+    c = qris_convo(FailedQris())
+    say(c, "crispy 2")
+    say(c, "ya")
+    out = say(c, "qris")
+    assert "QRIS sedang tidak tersedia" in out
 
 
 def test_bayar_without_order():
