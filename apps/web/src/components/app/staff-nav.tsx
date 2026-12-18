@@ -2,6 +2,7 @@ import {
   BarChart3,
   ChefHat,
   ChevronDown,
+  Download,
   LogOut,
   Menu,
   Package,
@@ -15,6 +16,7 @@ import {
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { normalizePath } from '@/lib/links'
+import { useInstallPrompt } from '@/lib/pwa'
 import { readSession, writeSession, type StaffSession } from '@/lib/session'
 import { cn } from '@/lib/utils'
 
@@ -74,6 +76,7 @@ export function StaffNav() {
   const [userOpen, setUserOpen] = useState(false)
   const headerRef = useRef<HTMLElement>(null)
   const userRef = useRef<HTMLDivElement>(null)
+  const { canInstall, install } = useInstallPrompt()
 
   useEffect(() => {
     // Header dipertahankan saat pindah halaman (transition:persist), jadi perbarui menu
@@ -183,6 +186,19 @@ export function StaffNav() {
                   <p className="truncate text-sm font-semibold">{session?.user.fullName ?? '—'}</p>
                   <p className="text-xs text-muted-foreground">{roleLabel}</p>
                 </div>
+                {canInstall ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setUserOpen(false)
+                      void install()
+                    }}
+                    className="flex w-full items-center gap-2 px-3 py-2.5 text-sm transition-colors hover:bg-muted"
+                  >
+                    <Download className="size-4" /> Pasang aplikasi
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   role="menuitem"
@@ -248,6 +264,19 @@ export function StaffNav() {
                   </div>
                 </section>
               ))}
+
+              {canInstall ? (
+                <Button
+                  variant="outline"
+                  className="w-full"
+                  onClick={() => {
+                    setMenuOpen(false)
+                    void install()
+                  }}
+                >
+                  <Download /> Pasang aplikasi di HP ini
+                </Button>
+              ) : null}
 
               <div className="flex items-center justify-between gap-3 border-t pt-4">
                 <div className="flex min-w-0 items-center gap-2.5">
