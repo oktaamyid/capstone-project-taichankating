@@ -59,6 +59,22 @@ export interface PaymentGateway {
 
 const SIGNATURE_TOLERANCE_SECONDS = 300
 
+/**
+ * Nama pembeli untuk Ngonlenin. Ngonlenin membalas `status: failed` tanpa QR kalau nama memuat
+ * karakter non-ASCII (mis. "WA ••1234" dari bot atau "Budi Ä"), jadi huruf beraksen diubah ke
+ * bentuk dasarnya dan simbol lain dibuang. Nama yang tersisa kosong → nama default.
+ */
+export function gatewayCustomerName(name: string, fallback = 'Pembeli Taichan Kating'): string {
+  const ascii = name
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^\x20-\x7e]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 100)
+  return /[a-z0-9]/i.test(ascii) ? ascii : fallback
+}
+
 function obj(val: unknown): Record<string, unknown> | null {
   return val && typeof val === 'object' && !Array.isArray(val)
     ? (val as Record<string, unknown>)
@@ -245,7 +261,7 @@ export function createNgonleninGateway(options: NgonleninOptions): PaymentGatewa
           amount: String(input.amount),
           method: 'qris',
           customer: {
-            name: input.customerName.slice(0, 100) || 'Pembeli Taichan Kating',
+            name: gatewayCustomerName(input.customerName),
             email: input.customerEmail ?? options.customerEmail,
             ...(input.customerPhone ? { phone: `+${input.customerPhone.replace(/^\+/, '')}` } : {}),
           },
