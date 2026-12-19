@@ -142,6 +142,26 @@ describe('Ngonlenin gateway & webhook security', () => {
     expect(payment).toMatchObject({ status: 'pending', qrContent: `000201FAKEQRIS${payment.id}` })
   })
 
+  test('customer names are sent as plain ASCII (Ngonlenin fails non-ASCII names)', async () => {
+    const order = (
+      await t.req('POST', '/v1/orders', {
+        token: kasir,
+        body: {
+          customerName: 'WA ••8111',
+          source: 'whatsapp',
+          customerWa: '6281234568111',
+          type: 'takeaway',
+          items: [{ menuId: MENU.crispy, quantity: 1 }],
+        },
+      })
+    ).body
+    await t.req('POST', `/v1/orders/${order.id}/payments`, {
+      token: kasir,
+      body: { method: 'gateway' },
+    })
+    expect(ng.calls.at(-1)!.body.customer.name).toBe('WA 8111')
+  })
+
   test('signed webhook marks the order paid after confirming with the API', async () => {
     const { order, payment } = await gatewayOrder()
     ng.setStatus(payment.id, 'paid')

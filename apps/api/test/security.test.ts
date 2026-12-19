@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { clientIp, RateLimiter, safeEqual } from '../src/lib/security.ts'
+import { gatewayCustomerName } from '../src/lib/payment-gateway.ts'
 
 const server = { requestIP: () => ({ address: '10.0.0.9' }) }
 const req = (headers: Record<string, string>) => new Request('http://x/', { headers })
@@ -32,5 +33,17 @@ describe('helpers', () => {
     expect(safeEqual('rahasia', 'rahasia')).toBe(true)
     expect(safeEqual('rahasia', 'rahasiA')).toBe(false)
     expect(safeEqual('a', 'ab')).toBe(false)
+  })
+})
+
+describe('gatewayCustomerName', () => {
+  test('keeps plain names, strips symbols and accents, falls back when nothing is left', () => {
+    expect(gatewayCustomerName('Pelanggan')).toBe('Pelanggan')
+    expect(gatewayCustomerName('WA ••8111')).toBe('WA 8111')
+    expect(gatewayCustomerName('TG ••1234')).toBe('TG 1234')
+    expect(gatewayCustomerName('Budi Ä Çé')).toBe('Budi A Ce')
+    expect(gatewayCustomerName('🍢🔥')).toBe('Pembeli Taichan Kating')
+    expect(gatewayCustomerName('')).toBe('Pembeli Taichan Kating')
+    expect(gatewayCustomerName('x'.repeat(150))).toHaveLength(100)
   })
 })
