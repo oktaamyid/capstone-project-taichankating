@@ -227,6 +227,7 @@ AI dan DS memakai Python; lihat [`ai/README.md`](ai/README.md) dan [`ds/README.m
 
   Model **TF-IDF + LogisticRegression** dipilih karena F1-macro uji tertinggi dengan latensi rendah dan menghasilkan probabilitas terkalibrasi untuk ambang `di_luar_konteks` (`AI_OOS_THRESHOLD`).
 
+- **Tautan model ML:** [`intent.joblib` di Google Drive](https://drive.google.com/file/d/1hd19lbY2OOqclpJEUFj1KrUOOxRvew2O/view) (salinan `ai/artifacts/intent.joblib`). Unduh, simpan di folder `ai/artifacts/` (atau folder yang diatur lewat `AI_MODEL_DIR`), lalu muat dengan `joblib.load("intent.joblib")`. Layanan `ai/` memuatnya otomatis saat start.
 - **Uji luar konteks:** **12/12** pertanyaan di luar konteks ditolak pada [`ai/artifacts/rules_eval.md`](ai/artifacts/rules_eval.md) serta **11** kasus uji otomatis pada [`ai/tests/test_api.py`](ai/tests/test_api.py) (total **41/41** test `pytest` lulus).
 - **Menjalankan layanan AI:**
 
