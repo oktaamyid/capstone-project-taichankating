@@ -481,3 +481,19 @@ def test_health_reports_channels():
         "whatsapp": False,
         "telegram": False,
     }
+
+
+@pytest.mark.parametrize(
+    "text", ["halo taichan kating, pesan crispy 2", "halo kak, crispy 2", "halo min mau order"]
+)
+def test_greeting_with_order_content_goes_to_extraction(text):
+    ai = FakeAI(intent={"intent": "sapaan", "confidence": 0.36, "outOfScope": False},
+                extract=CRISPY_BUNGKUS)  # fmt: skip
+    out = say(convo(ai), text)
+    assert ai.extract_calls == 1 and "Taichan Crispy" in out
+
+
+@pytest.mark.parametrize("text", ["halo", "halo taichan kating", "selamat malam min"])
+def test_plain_greeting_stays_greeting(text):
+    ai = FakeAI(intent={"intent": "sapaan", "confidence": 0.7, "outOfScope": False})
+    assert say(convo(ai), text) == R.GREETING and ai.extract_calls == 0

@@ -67,6 +67,10 @@ NO = {
     "batalkan",
 }
 INFO_INTENTS = {"tanya_menu", "tanya_harga"}
+# Kata yang menandakan pesanan walau model intent menilai pesan sebagai sapaan.
+ORDER_WORDS = {"pesan", "pesen", "order", "beli"}
+# Kata nama menu yang juga muncul di sapaan ("halo taichan kating"), jadi bukan tanda pesanan.
+GENERIC_MENU_WORDS = {"taichan", "sate", "kating", "extra", "air", "es"}
 PAY_WORDS = {"bayar", "qris", "link bayar", "cek bayar", "cek pembayaran", "pembayaran", "/bayar"}
 # Jawaban atas pilihan pembayaran setelah pesanan dibuat (teks tombol sudah dinormalisasi).
 CHOOSE_QRIS = {"qris", "bayar qris", "bayar qris sekarang", "qris sekarang", "bayar sekarang", "1"}
@@ -229,7 +233,9 @@ class Conversation:
         if intent.get("outOfScope") or intent.get("intent") == "di_luar_konteks":
             return [R.OUT_OF_SCOPE]
         name = intent.get("intent")
-        if name == "sapaan":
+        if name == "sapaan" and not self._has_order_signal(norm):
+            # "halo taichan kating, pesan crispy 2" diklasifikasi sapaan oleh model intent;
+            # kalau ada nama menu / kata pesan, tetap diproses sebagai pesanan.
             return [R.GREETING]
         if name == "tanya_jam_buka":
             return [R.HOURS]
@@ -242,6 +248,17 @@ class Conversation:
     # ---- langkah-langkah ----------------------------------------------------------------
     def _menus(self) -> list[dict]:
         return list(self.backend.list_menus())
+
+    def _has_order_signal(self, norm: str) -> bool:
+        tokens = set(norm.split())
+        if tokens & ORDER_WORDS:
+            return True
+        try:
+            menus = self._menus()
+        except BackendError:
+            return False
+        menu_words = {w for m in menus for w in _norm(m["name"]).split()} - GENERIC_MENU_WORDS
+        return bool(tokens & menu_words)
 
     def _menu_text(self) -> str:
         try:
